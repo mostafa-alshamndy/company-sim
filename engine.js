@@ -56,7 +56,7 @@ export function tickBuilds(s){if(!s.builds||!s.builds.length)return;const rest=[
 export function buyWeekStock(s,m){const w=pack(s).walkin;if(!w)return 'مفيش صالة';const need=Math.ceil(needPerWeek(s,m)-(s.inv[m]||0));if(need<=0)return 'المخزن يكفي أسبوع';return buy(s,m,need);}
 export const typeOf=(s,id)=>pack(s).contractTypes.find(t=>t.id===id);
 export function bid(s,offerId,price){const o=s.offers.find(x=>x.id===offerId);if(!o)return 'العرض مش موجود';
- if(!s.bids[offerId]&&s.projects.length+Object.keys(s.bids).length>=2+level(s))return 'وصلت للحد الأقصى من المشاريع في مستواك ('+(2+level(s))+')'; if(price>o.budget)return 'السعر أعلى من ميزانية العميل ('+fmt(o.budget)+')'; s.bids[offerId]=Math.round(price); 
+ if(!s.bids[offerId]&&s.projects.length+Object.keys(s.bids).length>=3+level(s))return 'وصلت للحد الأقصى من المشاريع في مستواك ('+(3+level(s))+')'; if(price>o.budget)return 'السعر أعلى من ميزانية العميل ('+fmt(o.budget)+')'; s.bids[offerId]=Math.round(price); 
  s.dir.bids++;const m=(price-o.fair)/o.fair;s.dir.risk=s.dir.risk*0.7+(-m)*0.3;if(m<-0.1)s.dir.low++;return null;}
 export function buy(s,m,q){const c=itemPrice(s,m)*q;if(q<=0)return 'الكمية غلط';if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.inv[m]+=q;return null;}
 export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.staff[r]++;return null;}
@@ -111,6 +111,16 @@ function gateClamp(s,p,st,old){const t=typeOf(s,p.type);const L=chunkList(t,p,p.
  }else if(p.carry>0){p.acc+=p.carry;p.carry=0;}
  for(const x of gates){if(p.open&&p.open[x.key])continue;
   if(old<x.g-1e-9&&p.acc>x.g+1e-9){p.carry=(p.carry||0)+(p.acc-x.g);p.acc=x.g;p.gateWait=x.key;break;}}}
+// fair crew split across concurrent projects: proportional to each project's crew need,
+// capped at its need, surplus redistributed (water-filling). Identical to full speed when crew suffices.
+export function allocCrew(s,cap){
+ const needs=s.projects.map(p=>NOM*typeOf(s,p.type).size);
+ const alloc=needs.map(()=>0);let open=needs.map((n,i)=>n>1e-9?i:-1).filter(i=>i>=0);let used=0;
+ for(let it=0;it<8&&open.length&&cap-used>1e-9;it++){
+  const rem=cap-used;const sum=open.reduce((a,i)=>a+needs[i]-alloc[i],0);if(sum<=1e-9)break;
+  const still=[];for(const i of open){const give=Math.min(needs[i]-alloc[i],rem*(needs[i]-alloc[i])/sum);alloc[i]+=give;if(alloc[i]<needs[i]-1e-9)still.push(i);}
+  used=alloc.reduce((a,b)=>a+b,0);open=still;}
+ return alloc;}
 function projectProgress(s,p,capLeft){
  const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;const speed=Math.min(1,capLeft/need);
  // materials limit
@@ -152,7 +162,8 @@ export function advance(s){
  // work
  let cap=capacity(s)*(s.sickWeeks>0?0.7:1);if(s.sickWeeks>0)s.sickWeeks--;let any=false;
  if(s.stopWeek>0){cap=0;s.stopWeek--;}
- for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,cap);cap-=r.used;any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
+ const _al=allocCrew(s,cap);let _ai=0;
+ for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
   const st=t.stages[p.stage];
   while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){ // complete stage
    p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});
@@ -208,7 +219,7 @@ export function advance(s){
 }
 export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);const cap=capacity(s);
  tips.push(s.cash<w*4?'الكاش ('+fmt(s.cash)+') يكفي أقل من 4 أسابيع من المصاريف ('+fmt(w)+' أسبوعيًا). قلل الصرف أو خد دفعات.':'الكاش يكفي '+(s.cash/w).toFixed(1)+' أسبوع من المصاريف الثابتة.');
- const need=s.projects.length*NOM*0.6;if(P.needRoles&&cap<need)tips.push('طاقتك '+cap.toFixed(1)+' وبتحتاج حوالي '+need.toFixed(1)+' للشغل الحالي: فكر تعين.');if(cap>need*2&&s.projects.length)tips.push('طاقتك أكتر من الحاجة بكتير: الأجور بتضغط.');
+ const need=s.projects.reduce((a,p)=>a+NOM*typeOf(s,p.type).size,0);if(P.needRoles&&cap<need)tips.push('طاقتك '+cap.toFixed(1)+' وبتحتاج حوالي '+need.toFixed(1)+' للشغل الحالي: فكر تعين.');if(cap>need*2&&s.projects.length)tips.push('طاقتك أكتر من الحاجة بكتير: الأجور بتضغط.');
  for(const p of s.projects){if(p.stuck)tips.push(typeOf(s,p.type).name+' واقف بسبب نقص '+p.stuck+'.');}
  // cash-gap planning: compare burn rate with the next expected inflow
  {let nxt=null,nxtAmt=0,nxtName='';
@@ -269,8 +280,8 @@ export function catchUp(s,now){
   const wg=wageWeek(s);if(s.cash<wg*1.5){A.stop='الكاش مش كفاية لأجور أسبوع إضافي بأمان. وقفت عشان متدخلش في أزمة.';break;}
   const taxDue=(s.week%13===0)?Math.max(2000,Math.round((s.taxAcc||0)*0.02)):0;
   if(taxDue&&s.cash<taxDue+wg*2.5){A.stop='ضرايب وتأمينات ربع سنوية ('+fmt(taxDue)+') والكاش مش مغطيها بأمان — محتاجة قرارك.';break;}
-  tickBuilds(s);const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s);let capLeft=cap,any=false;const paid0=A.paid;
-  for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,capLeft);capLeft-=r.used;any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
+  tickBuilds(s);const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s);const _al=allocCrew(s,cap);let _ai=0,any=false;const paid0=A.paid;
+  for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
    const st=t.stages[p.stage];
    while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});A.stages.push(t.name+': '+st[0]);p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
    const sch=t.pay||[];sch.forEach((it,ci)=>{if(p.claimed&&p.claimed[ci])return;const[si,frac,nm,pct]=it;const stw=t.stages[si][1];
