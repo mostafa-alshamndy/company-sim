@@ -84,6 +84,24 @@
    "source": "https://suppliereg.com/product/%d9%88%d8%ac%d8%a8%d8%a7%d8%aa-1-%d8%b9%d9%8a%d9%86-%d8%a8%d8%a7%d9%84%d8%ba%d8%b7%d8%a7%d8%a1-200-%d8%b7%d8%a8%d9%82",
    "date": "2026-12-09",
    "note": "علبة وجبة بالغطاء ~4.8 ج (جملة 200)"
+  },
+  "agg": {
+   "label": "سن / زلط",
+   "unit": "متر مكعب",
+   "price": 260,
+   "est": false,
+   "source": "https://afaq.news/69912/",
+   "date": "2026-12-06",
+   "note": "سن 250، زلط 275 للمتر من المحجر دون نقل"
+  },
+  "form": {
+   "label": "خشب شدة (ألواح أبلكاج)",
+   "unit": "لوح",
+   "price": 1000,
+   "est": false,
+   "source": "https://woodifygroup.com/blog/wood-and-board-prices-egypt",
+   "date": "2026-12-01",
+   "note": "كونتر 12مم ~995 للوح 244×122؛ الاستهلاك محسوب بعد خصم إعادة الاستخدام"
   }
  },
  "wages": {
