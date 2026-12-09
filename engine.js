@@ -38,7 +38,7 @@ export function fairCost(s,t){return fairBreakdown(s,t).total;}
 export function stageShortage(s,p){ // what is missing to finish the current stage
  const t=typeOf(s,p.type);const st=t.stages[p.stage];if(!st)return {};
  const rem=Math.max(0,1-(p.acc||0)/st[1]);const o={};
- for(const m in st[2]){const need=st[2][m]*rem-(s.inv[m]||0);if(need>0.5)o[m]=Math.ceil(need);}return o;}
+ for(const m in st[2]){const need=st[2][m]*rem-(s.inv[m]||0);if(need>0.01)o[m]=Math.ceil(need);}return o;}
 export function level(s){return s.rep>=70?3:s.rep>=40?2:s.rep>=20?1:0;}
 export function spawnOffers(s){
  const P=pack(s);const ph=PHASES[s.market.phase];const n=clamp(Math.round((1+rnd(s)*2)*ph.demand),0,4);
@@ -55,13 +55,54 @@ export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.ca
 export function fire(s,r){const P=pack(s);if(s.staff[r]<=0)return 'مفيش حد';s.cash-=2*P.roles[r].wage/4.33;s.staff[r]--;return null;}
 export function buyEquip(s,id){const e=pack(s).equipment.find(x=>x.id===id);if(s.equip.includes(id))return 'عندك المعدة دي';if(e.cost>s.cash)return 'الكاش مش كفاية';s.cash-=e.cost;s.equip.push(id);return null;}
 export function stageNeed(s,p){const t=typeOf(s,p.type);return t.stages[p.stage];}
+
+// ---- interactive elements: real work sequence inside foundation/structure stages
+export const floorsOf=p=>p.type==='building'?3:p.type==='shop'?1:2;
+export const PREP=.45,POUR=.65;
+function chunkList(t,p,si){const n=t.stages[si][0];const F=floorsOf(p);let L=null;
+ if(/الأساس/.test(n)&&/الهيكل/.test(n)){L=[{k:'f',kind:'found',w:.4,gate:1}];for(let i=0;i<F;i++){L.push({k:'c'+i,kind:'col',fl:i,w:.33/F});L.push({k:'s'+i,kind:'slab',fl:i,w:.27/F,gate:1});}}
+ else if(/الأساس/.test(n))L=[{k:'f',kind:'found',w:1,gate:1}];
+ else if(/الهيكل|الأدوار/.test(n)){L=[];for(let i=0;i<F;i++){L.push({k:'c'+i,kind:'col',fl:i,w:.55/F});L.push({k:'s'+i,kind:'slab',fl:i,w:.45/F,gate:1});}}
+ if(!L)return null;const tot=L.reduce((a,x)=>a+x.w,0);let c=0;for(const x of L){x.w/=tot;x.c0=c;c+=x.w;x.c1=c;x.si=si;x.key=si+':'+x.k;}return L;}
+export function elements(s,p){const t=typeOf(s,p.type);if(!t)return [];const out=[];
+ t.stages.forEach((st,si)=>{const L=chunkList(t,p,si);if(!L)return;
+  const pos=si<p.stage?1:si>p.stage?0:Math.min(1,(p.acc||0)/st[1]);
+  for(const x of L){const loc=Math.max(0,Math.min(1,(pos-x.c0)/(x.c1-x.c0)));const e={...x,pos,loc,weeks:st[1]*x.w,mats:{}};
+   for(const m in st[2])e.mats[m]=st[2][m]*x.w;
+   const gpos=x.gate?x.c0+x.w*PREP:null;e.gateAcc=gpos==null?null:gpos*st[1];
+   if(pos>=x.c1-1e-9)e.state='done';
+   else if(pos<=x.c0+1e-9)e.state='notstarted';
+   else if(x.gate&&Math.abs(pos-gpos)<1e-7&&!(p.open&&p.open[x.key]))e.state='ready';
+   else if(loc<PREP-1e-9)e.state='preparing';else if(loc<POUR-1e-9)e.state='pouring';else e.state='curing';
+   e.left=Math.max(0,(x.c1-pos)*st[1]);e.cur=si===p.stage&&pos>=x.c0-1e-9&&pos<x.c1-1e-9;out.push(e);}});
+ // the first not-started element of the current stage is "next": the crew starts it when the previous one cures
+ return out;}
+export function openGate(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!e)return 'العنصر مش موجود';if(e.state!=='ready')return 'العنصر لسه مش جاهز للصب';
+ const lack=Object.keys(e.mats).filter(m=>(s.inv[m]||0)<e.mats[m]*.5);p.open=p.open||{};p.open[key]=1;return lack.length?'تم اعتماد الصب، بس الخامات ناقصة':null;}
+export const speedCost=(s,e)=>{const wg=wageWeek(s);return Math.round(wg*.35+e.weeks*wg*.08);};
+export function speedUp(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!e||!e.cur||e.state==='ready'||e.state==='done')return 'مفيش حاجة تتسرّع دلوقتي';
+ p.sp=p.sp||{};if(p.sp[key])return 'سرّعت العنصر ده قبل كده';const wg=wageWeek(s);const cost=speedCost(s,e);
+ if(s.cash<cost+wg*2.5)return 'الكاش مش كفاية للتسريع بأمان ('+fmt(cost)+')';
+ const t=typeOf(s,p.type),st=t.stages[p.stage];const gain=Math.min(.5,e.left)*1;const gateStop=e.gateAcc!=null&&p.acc<e.gateAcc-1e-9?e.gateAcc-p.acc:99;
+ const add=Math.min(gain,gateStop,st[1]-p.acc);if(add<=1e-6)return 'مفيش حاجة تتسرّع دلوقتي';
+ const need={};for(const m in st[2])need[m]=st[2][m]/st[1]*add;for(const m in need)if((s.inv[m]||0)<need[m])return 'الخامات ناقصة للتسريع';
+ for(const m in need)s.inv[m]-=need[m];s.cash-=cost;p.acc+=add;p.sp[key]=1;return null;}
+function gateClamp(s,p,st,old){const t=typeOf(s,p.type);const L=chunkList(t,p,p.stage);if(!L)return;
+ const gates=L.filter(x=>x.gate).map(x=>({key:x.key,g:(x.c0+x.w*PREP)*st[1]}));
+ const held=gates.find(x=>!(p.open&&p.open[x.key])&&Math.abs(old-x.g)<1e-7);
+ if(held){ // arrived last week and nobody approved the pour: foreman approves late, half a week lost (never offline)
+  p.open=p.open||{};p.open[held.key]=1;const cr=p.carry||0;p.carry=0;
+  if(s.offlineMode)p.acc=old+(p.acc-old)+cr;else{p.acc=old+(p.acc-old)*.5+cr*.5;p.gateLate=(p.gateLate||0)+1;}
+ }else if(p.carry>0){p.acc+=p.carry;p.carry=0;}
+ for(const x of gates){if(p.open&&p.open[x.key])continue;
+  if(old<x.g-1e-9&&p.acc>x.g+1e-9){p.carry=(p.carry||0)+(p.acc-x.g);p.acc=x.g;p.gateWait=x.key;break;}}}
 function projectProgress(s,p,capLeft){
  const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;const speed=Math.min(1,capLeft/need);
  // materials limit
  let matF=1;const wkNeed={};for(const m in st[2]){wkNeed[m]=st[2][m]/st[1];if(wkNeed[m]>0)matF=Math.min(matF,s.inv[m]/wkNeed[m]);}
  const eff=Math.min(speed,matF,1);const used=Math.min(capLeft,need*speed);
  for(const m in wkNeed)s.inv[m]=Math.max(0,s.inv[m]-wkNeed[m]*eff);
- p.acc+=eff*(p.quality||1);p.stuck=(eff<0.5)?(matF<speed?'خامات':'عمالة'):null;p.wait=(eff<0.5);
+ const old0=p.acc;p.acc+=eff*(p.quality||1);gateClamp(s,p,st,old0);p.stuck=(eff<0.5)?(matF<speed?'خامات':'عمالة'):null;p.wait=(eff<0.5);
  return {used:capLeft>0?Math.min(capLeft,need):0,eff};}
 const EVENTS={
  price:{sectors:null,tip:'نصيحة المستشار: لو عندك كاش، الشراء الآن قبل الزيادة يوفر 12% من تكلفة الخامة للأسابيع القادمة، وهو القرار الأفضل غالبًا.',make:s=>{const m=pick(s,pack(s).materials);return {t:'ارتفاع مفاجئ',x:'سعر '+PRICES.items[m].label+' زاد 12%. تشتري دلوقتي بالسعر القديم؟',m,o:['اشتري بكمية آمنة (4 أسابيع)','استنى']};},
