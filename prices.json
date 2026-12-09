@@ -1,0 +1,83 @@
+{
+ "asOf": "2026-12-09",
+ "note": "خامات التشطيب والخضار والبقوليات والتغليف لسه تقديرات (est). الباقي من مصادر منشورة بتاريخها.",
+ "items": {
+  "steel": {
+   "label": "حديد التسليح",
+   "unit": "طن",
+   "price": 41600,
+   "est": false,
+   "source": "https://egyptpetrol.com/%D8%A3%D8%B3%D8%B9%D8%A7%D8%B1-%D8%A7%D9%84%D8%AD%D8%AF%D9%8A%D8%AF-%D8%A7%D9%84%D9%8A%D9%88%D9%85-%D8%A7%D9%84%D8%AB%D9%84%D8%A7%D8%AB%D8%A7%D8%A1-8-%D8%AF%D9%8A%D8%B3%D9%85%D8%A8%D8%B1-2026-%D9%81%D9%8A-%D9%85%D8%B5%D8%B1-%D8%B9%D8%B2-%D9%8A%D8%B3%D8%AC%D9%84-416-%D8%A3%D9%84%D9%81-%D8%AC%D9%86%D9%8A%D9%87",
+   "date": "2026-12-08",
+   "note": "حديد عز"
+  },
+  "cement": {
+   "label": "أسمنت",
+   "unit": "طن",
+   "price": 4000,
+   "est": false,
+   "source": "https://www.youm7.com/story/2026/12/3/%D8%B3%D8%B9%D8%B1-%D8%A7%D9%84%D8%A3%D8%B3%D9%85%D9%86%D8%AA-%D8%A7%D9%84%D9%8A%D9%88%D9%85-%D8%A7%D9%84%D8%AE%D9%85%D9%8A%D8%B3-3-%D8%AF%D9%8A%D8%B3%D9%85%D8%A8%D8%B1-2026-%D8%A7%D9%84%D8%B7%D9%86-%D8%A8%D9%804000-%D8%AC%D9%86%D9%8A%D9%87/7641622",
+   "date": "2026-12-03"
+  },
+  "bricks": {
+   "label": "طوب طفلي مثقب 24×11×6",
+   "unit": "ألف",
+   "price": 3100,
+   "est": false,
+   "source": "https://afaq.news/71168/",
+   "date": "2026-12-07"
+  },
+  "sand": {
+   "label": "رمل",
+   "unit": "متر مكعب",
+   "price": 125,
+   "est": false,
+   "source": "https://marsad.app/news/6b1786b9d5c70f58cd0151f2/",
+   "date": "2026-12-08"
+  },
+  "finish": {
+   "label": "مواد تشطيب",
+   "unit": "وحدة",
+   "price": 1500,
+   "est": true,
+   "source": null
+  },
+  "meat": {
+   "label": "لحم كندوز",
+   "unit": "كجم",
+   "price": 443,
+   "est": false,
+   "source": "https://www.banker.news/165107",
+   "date": "2026-12-08"
+  },
+  "chicken": {
+   "label": "فراخ بيضاء (سعر المستهلك)",
+   "unit": "كجم",
+   "price": 75,
+   "est": false,
+   "source": "https://www.bshkatib.com/18321",
+   "date": "2026-12-08"
+  },
+  "veg": {
+   "label": "خضار وفاكهة",
+   "unit": "كجم",
+   "price": 25,
+   "est": true,
+   "source": null
+  },
+  "dry": {
+   "label": "أرز وزيت ومكرونة",
+   "unit": "كجم",
+   "price": 45,
+   "est": true,
+   "source": null
+  },
+  "pack": {
+   "label": "عبوات وتغليف",
+   "unit": "وحدة",
+   "price": 6,
+   "est": true,
+   "source": null
+  }
+ }
+}
