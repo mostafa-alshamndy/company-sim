@@ -141,8 +141,10 @@ export function createScene(canvas){
    const sel=ex&&ex.sel===e.key;pm.material=new THREE.MeshBasicMaterial({color:e.state==='ready'?0xfacc15:0x38bdf8,transparent:true,opacity:sel?.35:(e.state==='ready'?.28:0),depthWrite:false});pm.castShadow=false;pm.userData.pickKey=e.key;g.add(pm);g.userData.pick.push(pm);
    if(e.state==='ready')anims.push(t=>{pm.material.opacity=.15+.2*(.5+.5*Math.sin(t/260));});
    const mat=(e.kind==='found'||e.kind==='col'||e.kind==='slab');
-   if(e.cur||e.state==='ready'||sel){const w=e.left.toFixed(1)+'أ';const txt=e.state==='ready'?(e.kind==='handover'?'جاهز للتسليم - اضغط':'جاهز للصب - اضغط'):e.state==='curing'?(mat?'معالجة ':'تجفيف ')+w:e.state==='pouring'?(mat?'صب ':'تنفيذ ')+w:e.state==='preparing'?'تجهيز '+w:'الطاقم هيبدأ';
-    const sp=label(txt,e.state==='ready'?'#facc15':e.state==='done'?'#4ade80':'#e2e8f0');const pos=pm.position;sp.position.set(pos.x,pos.y+ly,pos.z);g.add(sp);anims.push(t=>{sp.position.y=pos.y+ly+Math.sin(t/400+e.c0*9)*.12;});}}
+   if(e.state!=='done'){const pct=Math.round((1-Math.min(1,e.left/(e.weeks||1)))*100);const w=e.left.toFixed(1)+'أ';const txt=e.state==='ready'?(e.kind==='handover'?'✅ جاهز للتسليم - اضغط':'✅ جاهز للصب - اضغط'):e.state==='curing'?(mat?'معالجة ':'تجفيف ')+pct+'% · '+w:e.state==='pouring'?(mat?'صب ':'تنفيذ ')+pct+'% · '+w:e.state==='preparing'?'تجهيز '+pct+'% · '+w:'⏳ في الانتظار';
+    const dim=!e.cur&&e.state!=='ready'&&!sel;
+    const sp=label(txt,e.state==='ready'?'#facc15':e.state==='done'?'#4ade80':dim?'#94a3b8':'#e2e8f0');if(dim)sp.scale.set(4,1.07,1);
+    const pos=pm.position;sp.position.set(pos.x,pos.y+ly,pos.z);g.add(sp);if(!dim)anims.push(t=>{sp.position.y=pos.y+ly+Math.sin(t/400+e.c0*9)*.12;});else sp.position.y-=.5;}}
   // yard hotspots: equipment (site cabin), stock (material piles), payments board
   for(const [key,x,y,z,w,h,d,txt,col] of [['eq',-12,1.3,7,4.4,2.6,2.6,'المعدات','#93c5fd'],['stock',-6,.7,-8.5,9,1.6,2.6,'المخزن','#fcd34d'],['pay',13.4,1.3,-3,1.6,2.6,5.2,'المستخلصات','#86efac']]){
    const pm=box(w,h,d,0xffffff,x,y,z);const sel=ex&&ex.sel===key;pm.material=new THREE.MeshBasicMaterial({color:0x38bdf8,transparent:true,opacity:sel?.3:0,depthWrite:false});pm.castShadow=false;pm.userData.pickKey=key;g.add(pm);g.userData.pick.push(pm);
