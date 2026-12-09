@@ -23,12 +23,13 @@ export function newGame({sector,name,capitalIdx=1,staff,seed=Date.now()%100000})
  if(sector==='restaurants'){s.comp=[{n:'مطعم الأمل',kind:'aggr',m:-0.08,w:0,l:0},{n:'كيتشن النخبة',kind:'prem',m:0.07,w:0,l:0},{n:'بيت الضيافة',kind:'bal',m:0,w:0,l:0}];}
  for(const r in P.roles) s.staff[r]=(staff&&staff[r]!=null)?staff[r]:(P.startStaff[r]||0);
  for(const m of P.materials){s.inv[m]=0;s.market.idx[m]=1;}
+ ensureRoster(s);
  s.cash-=startupCost(s); spawnOffers(s); return s;}
 export const pack=s=>SECTORS[s.sector];
 export const startupCost=s=>0;
 export const itemPrice=(s,m)=>Math.round(PRICES.items[m].price*(s.market.idx[m]||1));
-export const wageWeek=s=>{const P=pack(s);let t=0;for(const r in s.staff)t+=s.staff[r]*P.roles[r].wage/4.33;t*=wageMul(s);t*=1+wageBoost(s);for(const e of s.equip)t+=P.equipment.find(x=>x.id===e).upkeep/4.33*upkeepMul(s);return t+P.overhead/4.33;};
-export function capacity(s){const P=pack(s);let c=0;for(const r of P.needRoles)c+=s.staff[r]*P.roles[r].skill*expMul(s,r);const b=s.equip.reduce((a,e)=>a+P.equipment.find(x=>x.id===e).boost,0);return c*(1+b)*yardMul(s)*moraleMul(s);}
+export const wageWeek=s=>{const P=pack(s);let t=0;if(s.emps&&s.emps.length){for(const e of s.emps)t+=P.roles[e.role].wage/4.33*(e.wMul||1);}else for(const r in s.staff)t+=s.staff[r]*P.roles[r].wage/4.33;t*=wageMul(s);t*=1+wageBoost(s);for(const e of s.equip)t+=P.equipment.find(x=>x.id===e).upkeep/4.33*upkeepMul(s);return t+P.overhead/4.33;};
+export function capacity(s){const P=pack(s);let c=0;for(const r of P.needRoles)c+=s.staff[r]*P.roles[r].skill*expMul(s,r);const b=s.equip.reduce((a,e)=>a+P.equipment.find(x=>x.id===e).boost,0);return c*crewSkillMul(s)*(1+b)*yardMul(s)*moraleMul(s);}
 const NOM=8;
 export function fairBreakdown(s,t){ // cost estimate at current prices: materials vs labour+overhead
  let mats=0;for(const st of t.stages)for(const m in st[2])mats+=st[2][m]*itemPrice(s,m);
@@ -86,8 +87,8 @@ export function buyDeferred(s,m,q){if(q<=0)return 'الكمية غلط';if(s.def
  s.inv[m]+=q;(s.bills=s.bills||[]).push({due:s.week+2,amt:c,mat:m,qty:q});
  s.log.unshift('شراء بالأجل: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+5%) — السداد أسبوع '+(s.week+2));return null;}
 export function payBill(s,i){const b=(s.bills||[])[i];if(!b)return 'الفاتورة مش موجودة';if(b.amt>s.cash)return 'الكاش مش كفاية';s.cash-=b.amt;s.bills.splice(i,1);s.log.unshift('سداد مبكر لفاتورة مورد: '+fmt(b.amt));return null;}
-export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.staff[r]++;(s.expAcc=s.expAcc||{})[r]=0;return null;}
-export function fire(s,r){const P=pack(s);if(s.staff[r]<=0)return 'مفيش حد';s.cash-=2*P.roles[r].wage/4.33;s.staff[r]--;s.morale=Math.max(5,morale(s)-8);return null;}
+export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.staff[r]++;(s.expAcc=s.expAcc||{})[r]=0;ensureRoster(s);const ne=s.emps.filter(e=>e.role===r).slice(-1)[0];if(ne)ne.skill=1.0;s.log.unshift('عيّنت '+ne.name+' ('+P.roles[r].name+').');return null;}
+export function fire(s,r){const P=pack(s);if(s.staff[r]<=0)return 'مفيش حد';ensureRoster(s);const es=s.emps.filter(e=>e.role===r).sort((a,b)=>a.skill-b.skill||a.id-b.id);if(es.length)return fireEmp(s,es[0].id);s.cash-=2*P.roles[r].wage/4.33;s.staff[r]--;s.morale=Math.max(5,morale(s)-8);return null;}
 
 // ===== staff depth (Phase 1): crew experience, morale, raises, poaching =====
 export const EXP_NAMES=['مبتدئ','عادي','ماهر','محترف','خبير','أسطورة'];
@@ -106,9 +107,30 @@ export function poach(s,ci){const P=pack(s);const c=s.comp[ci];if(!c)return 'ا�
  if(s.week<(s.poachCd||0))return 'الاستقطاب متاح تاني من أسبوع '+s.poachCd+'.';
  const rs=P.needRoles;let r=rs[0];for(const x of rs)if(expLvl(s,x)<expLvl(s,r))r=x;
  const cost=poachCost(s,r);if(s.cash<cost+wageWeek(s)*2)return 'الكاش مش كفاية للاستقطاب بأمان ('+fmt(cost)+')';
- s.cash-=cost;s.staff[r]++;s.exp=s.exp||{};if(expLvl(s,r)<5)s.exp[r]=expLvl(s,r)+1;(s.expAcc=s.expAcc||{})[r]=0;
+ s.cash-=cost;s.staff[r]++;s.exp=s.exp||{};if(expLvl(s,r)<5)s.exp[r]=expLvl(s,r)+1;(s.expAcc=s.expAcc||{})[r]=0;ensureRoster(s);{const se=s.emps.filter(e=>e.role===r);if(se.length){const st=se[se.length-1];st.skill=1.10;st.lvl=Math.max(st.lvl,3);}}
  s.poachCd=s.week+POACH_CD;c.m=clamp(c.m+0.01,-0.15,0.15);
  s.log.unshift('استقطبت فني خبرة من '+c.n+' لطاقم '+P.roles[r].name+' ('+fmt(cost)+').');return null;}
+// ===== named employees (Phase 2-C): roster layer over the aggregate crew. s.staff[r] stays the count source of truth. =====
+const NAMES=['أحمد','محمود','مصطفى','كريم','طارق','هشام','عمرو','سامح','وائل','حسام','شريف','خالد','ياسر','رامي','هاني','عصام','ماجد','نبيل','فاروق','سيد','رمضان','إبراهيم','عادل','صلاح','جمال','فتحي','ربيع','شعبان','زكي','منصور','قناوي','بخيت','حمادة','شيكو','دسوقي','غنيم','عرفة','سبع','بلية','عفيفي'];
+export function mkEmp(s,role,skill,lvl){const id=s.nid++;return {id,name:NAMES[(id*7)%NAMES.length]+' '+NAMES[(id*13+5)%NAMES.length],role,skill:skill!=null?skill:0.95+((id*13)%5)*0.025,lvl:lvl||1,xp:0,wMul:1,ref:0,hiredWeek:s.week,trCd:0,raiseCd:0};}
+export function ensureRoster(s){const P=pack(s);s.emps=s.emps||[];
+ for(const r in P.roles){const want=s.staff[r]||0;let have=s.emps.filter(e=>e.role===r);
+  if(have.length>want){have.sort((a,b)=>a.skill-b.skill||a.id-b.id);const drop=new Set(have.slice(0,have.length-want).map(e=>e.id));s.emps=s.emps.filter(e=>!drop.has(e.id));have=s.emps.filter(e=>e.role===r);}
+  let added=false;while(have.length<want){const e=mkEmp(s,r);s.emps.push(e);have.push(e);added=true;}
+  if(added&&have.length){const sum=have.reduce((a,e)=>a+e.skill,0);const fix=have.length-sum;const last=have[have.length-1];
+   if(Math.abs(fix)>1e-9){last.skill=Math.round(Math.max(0.9,Math.min(1.1,last.skill+fix))*1000)/1000;}}}
+ return s.emps;}
+export const crewSkillMul=s=>{const P=pack(s);const es=(s.emps||[]).filter(e=>P.needRoles.includes(e.role));if(!es.length)return 1;return es.reduce((a,e)=>a+e.skill,0)/es.length;};
+export function trainEmp(s,id){const P=pack(s);const e=(s.emps||[]).find(x=>x.id===id);if(!e)return 'الموظف مش موجود';
+ if(s.week<(e.trCd||0))return 'لسه في تدريب — متاح تاني أسبوع '+e.trCd+'.';
+ if(e.skill>=1.20)return 'وصل أقصى مهارة (120%)';
+ const cost=Math.round(2*P.roles[e.role].wage/4.33/100)*100;
+ if(s.cash<cost+wageWeek(s)*2)return 'الكاش مش كفاية للتدريب بأمان ('+fmt(cost)+')';
+ s.cash-=cost;e.skill=Math.round(Math.min(1.20,e.skill+0.02)*1000)/1000;e.xp++;e.lvl=Math.min(5,1+Math.floor(e.xp/3));e.trCd=s.week+4;
+ s.morale=Math.min(100,morale(s)+1);s.log.unshift('تدريب: '+e.name+' ('+P.roles[e.role].name+') مهارته بقت '+Math.round(e.skill*100)+'% ('+fmt(cost)+').');return null;}
+export function fireEmp(s,id){const P=pack(s);const e=(s.emps||[]).find(x=>x.id===id);if(!e)return 'الموظف مش موجود';
+ s.cash-=2*P.roles[e.role].wage/4.33;s.staff[e.role]--;s.emps=s.emps.filter(x=>x.id!==id);
+ s.morale=Math.max(5,morale(s)-8);s.log.unshift('فصلت '+e.name+' ('+P.roles[e.role].name+').');return null;}
 export function buyEquip(s,id){const e=pack(s).equipment.find(x=>x.id===id);if(s.equip.includes(id))return 'عندك المعدة دي';if(e.cost>s.cash)return 'الكاش مش كفاية';s.cash-=e.cost;s.equip.push(id);return null;}
 export function stageNeed(s,p){const t=typeOf(s,p.type);return t.stages[p.stage];}
 
@@ -254,6 +276,12 @@ export const EVENTS={
    if(i===0){if(p.wbs)for(const x of p.wbs){if(x.stage===p.stage&&!x.done){x.acc*=0.5;}}p.acc=(p.acc||0)*0.5;s.rep=clamp(s.rep+1,0,100);return 'أعدت التنفيذ بشكل سليم — السمعة +1، وتقدم المرحلة نزل للنص.';}
    if(s.cash<e.c){if(p.wbs)for(const x of p.wbs){if(x.stage===p.stage&&!x.done){x.acc*=0.5;}}p.acc=(p.acc||0)*0.5;return 'الكاش مش كفاية للتسوية — اضطررت لإعادة التنفيذ.';}
    s.cash-=e.c;return 'اتفقت مع الاستشاري ('+fmt(e.c)+') والبند اتقبل.';}},
+ raise:{w:0.5,when:s=>{ensureRoster(s);return s.emps.length>0;},tip:'نصيحة المستشار: الموافقة على علاوة فردية (~8% مرتبه) بتحافظ على أعلى مهارة عندك وترفع المعنويات؛ الرفض أوفر كاش بس بيخفض المعنويات، وتاني رفض لنفس الشخص بيعني استقالة. قارن تكلفة العلاوة السنوية بتكلفة تدريب بديل جديد.',make:s=>{const P=pack(s);const es=s.emps.filter(e=>s.week>=(e.raiseCd||0));const e=(es.length?es:s.emps).slice().sort((a,b)=>b.skill-a.skill||a.id-b.id)[0];e.raiseCd=s.week+10;const nw=Math.round(P.roles[e.role].wage/4.33*e.wMul*1.08);return {t:'مطالبة بعلاوة',x:e.name+' ('+P.roles[e.role].name+' — مهارة '+Math.round(e.skill*100)+'%) طالب علاوة 8% على مرتبه (هيبقى '+fmt(nw)+'/أسبوع). بيقول إنه عروض بره بتكسبلها.',empId:e.id,o:['وافق على العلاوة (+8%)','ارفض']};},
+  apply:(s,e,i)=>{const P=pack(s);const emp=(s.emps||[]).find(x=>x.id===e.empId);if(!emp)return 'الموظف مشي أصلًا.';
+   if(i===0){emp.wMul=Math.round(emp.wMul*1.08*100)/100;emp.ref=0;s.morale=Math.min(100,morale(s)+3);return 'وافقت على علاوة '+emp.name+' (مرتبه بقى '+fmt(Math.round(P.roles[emp.role].wage/4.33*emp.wMul))+'/أسبوع). المعنويات ارتفعت.';}
+   emp.ref=(emp.ref||0)+1;s.morale=Math.max(5,morale(s)-4);
+   if(emp.ref>=2){s.staff[emp.role]--;s.emps=s.emps.filter(x=>x.id!==emp.id);return 'رفضت تاني، ف'+emp.name+' قدّم استقالته ومشي.';}
+   return 'رفضت العلاوة. '+emp.name+' متضايق — رفض تاني هيعني استقالة.';}},
  subcon:{w:0.5,sectors:['contracting'],when:s=>s.projects.length>0,tip:'نصيحة المستشار: وقف أسبوعين غالي لو في ميعاد تسليم قريب أو مستخلص مستني؛ بدل التسريع بيرجع مقاول الباطن للجدول فورًا. قارن البدل بتكلفة أسبوعين أجور وغرامة محتملة.',make:s=>{const p=pick(s,s.projects);const c=Math.max(5000,Math.round(p.price*0.02/1000)*1000);return {t:'مقاول باطن متأخر',x:'مقاول الباطن بتاع الأعمال المتخصصة في '+typeOf(s,p.type).name+' ('+p.client+') متأخر عن الجدول. بدل تسريع '+fmt(c)+' ولا المشروع يقف أسبوعين؟',pid:p.id,c,o:['بدل تسريع ('+fmt(c)+')','استنى (وقف أسبوعين)']};},
   apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص.';
    if(i===0){if(s.cash<e.c){p.hold=(p.hold||0)+2;return 'الكاش مش كفاية لبدل التسريع — وقف أسبوعين.';}s.cash-=e.c;return 'مقاول الباطن رجع للجدول ('+fmt(e.c)+').';}
@@ -325,7 +353,7 @@ function trackLevelPts(s,R){const L=level(s);if(s._lvl==null){s._lvl=L;return;}
 function deliveryPts(t){return Math.max(1,Math.round(t.stages.reduce((a,x)=>a+x[1],0)/10));}
 
 export function advance(s){
- if(s.over||s.event)return;const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
+ if(s.over||s.event)return;ensureRoster(s);const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
  // idle detection
  // resolve tenders
  for(const o of [...s.offers]){const b=s.bids[o.id];if(b==null)continue;const t=typeOf(s,o.type);let best=null;
@@ -500,7 +528,7 @@ export function restPL(s){return {mat:Math.round(s.restMat||0),spoil:Math.round(
 // No tenders, events, market moves, buying, hiring, loans, taxes or late-penalties; cash never goes below zero.
 export const OFFLINE_MAX=7;
 export function catchUp(s,now){
- if(!s||s.over)return null;if(!s.lastSeen){s.lastSeen=now;return null;}
+ if(!s||s.over)return null;if(!s.lastSeen){s.lastSeen=now;return null;}ensureRoster(s);
  let weeks=Math.min(OFFLINE_MAX,Math.floor((now-s.lastSeen)/3600000));if(weeks<1){return null;}
  const P=pack(s);const A={weeks:0,paid:0,wages:0,done:[],stages:[],milestones:[],walk:0,startCash:Math.round(s.cash),stop:null,from:s.week};
  s.offlineMode=true;
