@@ -189,8 +189,8 @@ export function setWbsFocus(s,pid,pkgId){const p=s.projects.find(x=>x.id===pid);
  if(!p.wbs)wbsInit(s,p);const pk=p.wbs.find(x=>x.id===pkgId);if(!pk||pk.done)return 'الحزمة غير موجودة أو خلصت';
  p.focus=(p.focus===pkgId)?null:pkgId;return null;}
 function projectProgress(s,p,capLeft){
- if(p.hold>0){p.hold--;p.stuck='حدث موقع';p.wait=true;return {used:0,eff:0};}
- const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;
+ if(p.hold>0){p._eff=0;p.hold--;p.stuck='حدث موقع';p.wait=true;return {used:0,eff:0};}
+ const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;p._eff=0;
  if(!p.wbs)wbsInit(s,p);
  const cur=p.wbs.filter(x=>x.stage===p.stage);
  const ready=cur.filter(x=>!x.done&&x.deps.every(d=>cur[d].done));
@@ -211,7 +211,7 @@ function projectProgress(s,p,capLeft){
    let matF=1;for(const m in perUnit){const dm=perUnit[m]*effX;if(dm>0)matF=Math.min(matF,s.inv[m]/dm);}
    if(matF<0.999)matShort=true;
    effX*=Math.min(1,matF);
-   for(const m in perUnit)s.inv[m]=Math.max(0,s.inv[m]-perUnit[m]*effX);
+   for(const m in perUnit){const dq=perUnit[m]*effX;s.inv[m]=Math.max(0,s.inv[m]-dq);p.matCost=(p.matCost||0)+dq*itemPrice(s,m);}
    x.acc+=effX*q;if(x.acc>=tot-1e-9){x.acc=tot;x.done=true;}
    used+=effX;}
   remaining-=used;effSum+=used;if(used<=1e-12)break;}
@@ -224,7 +224,7 @@ function projectProgress(s,p,capLeft){
   else if(delta>1e-9){let add=delta;for(const x of cur){if(add<=1e-12)break;if(x.done)continue;const tot=x.share*st[1];const room=Math.max(0,tot-x.acc);const a=Math.min(room,add);x.acc+=a;add-=a;if(x.acc>=tot-1e-9){x.acc=tot;x.done=true;}}}}
  p.stuck=(effSum<effLegacy*0.5&&capLeft>1e-9)?(matShort?'خامات':'عمالة'):(capLeft<=1e-9&&need>0?'عمالة':null);
  if(capLeft>1e-9&&effSum<1e-9&&!matShort&&crewShort)p.stuck='عمالة';
- p.wait=!!p.stuck;
+ p.wait=!!p.stuck;p._eff=effSum;
  return {used:capLeft>0?Math.min(capLeft,need):0,eff:effSum};}
 export const EVENTS={
  price:{sectors:null,tip:'نصيحة المستشار: لو عندك كاش، الشراء الآن قبل الزيادة يوفر 12% من تكلفة الخامة للأسابيع القادمة، وهو القرار الأفضل غالبًا.',make:s=>{const m=pick(s,pack(s).materials);return {t:'ارتفاع مفاجئ',x:'سعر '+PRICES.items[m].label+' زاد 12%. تشتري دلوقتي بالسعر القديم؟',m,o:['اشتري بكمية آمنة (4 أسابيع)','استنى']};},
@@ -334,7 +334,7 @@ export function advance(s){
   if(!best)best={c:{n:'لا أحد',l:0,w:0},cb:o.fair*1.32};
   const myScore=b*(1-clamp(s.rep,0,100)/700);const oppScore=best.cb;
   if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({id:s.nid++,type:o.type,client:o.client,gov:o.gov,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
-   const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});const mob=mobCostFor(s,o.gov,b);if(mob>0){s.cash-=mob;R.over+=mob;R.notes.push('تجهيز ونقل معدات لموقع '+govOf({gov:o.gov}).name+': '+fmt(mob)+' (مرة واحدة عند الترسية).');}
+   const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});const mob=mobCostFor(s,o.gov,b);if(mob>0){s.cash-=mob;R.over+=mob;pr.mobCost=mob;R.notes.push('تجهيز ونقل معدات لموقع '+govOf({gov:o.gov}).name+': '+fmt(mob)+' (مرة واحدة عند الترسية).');}
   s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
    R.notes.push('دفعة مقدمة ('+Math.round(P.terms.advance*100)+'%): '+fmt(pr.advance)+'. المحتجز ('+Math.round(P.terms.retention*100)+'%): '+fmt(pr.ret)+' يُفرج بعد الاستلام.');
    R.notes.push('باقي القيمة مستخلصات عند إتمام كل بند في جدول الدفعات، وتُصرف بعد اعتماد الاستشاري بـ'+(P.terms.payLag?P.terms.payLag[0]+'-'+P.terms.payLag[1]:'2-4')+' أسابيع. خطط للكاش في الفترات دي.');
@@ -365,7 +365,7 @@ export function advance(s){
     (p.claims=p.claims||[]).push({name:nm,amt,due:s.week+lag});
     R.notes.push('خلص بند: '+nm+' — مستخلص '+fmt(amt)+' بانتظار اعتماد الاستشاري (متوقع أسبوع '+(s.week+lag)+').');}});
   if(p.stage>=t.stages.length){if(p.ret>0){(p.claims=p.claims||[]).push({name:'الإفراج عن المحتجز',amt:Math.round(p.ret),due:s.week+2});R.notes.push('الاستلام تم. المحتجز ('+fmt(p.ret)+') يُفرج بعد الاستلام الابتدائي (~أسبوعين).');}const late=Math.max(0,s.week-p.started+1-p.deadline);
-   if(late>0){const pen=Math.min(p.price*0.1,p.price*0.01*late);s.cash-=pen;R.over+=pen;s.rep+=Math.max(-4,2-late*0.4);R.notes.push('تأخير '+late+' أسبوع، غرامة '+fmt(pen));s.dir.late++;}else s.rep+=4+resDelivRep(s);
+   if(late>0){const pen=Math.min(p.price*0.1,p.price*0.01*late);s.cash-=pen;R.over+=pen;p.pen=(p.pen||0)+pen;s.rep+=Math.max(-4,2-late*0.4);R.notes.push('تأخير '+late+' أسبوع، غرامة '+fmt(pen));s.dir.late++;}else s.rep+=4+resDelivRep(s);
    awardRes(s,deliveryPts(t),'تسليم '+t.name);p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name);}
   }
  s.projects=s.projects.filter(p=>!p.finished);
@@ -379,6 +379,7 @@ export function advance(s){
   const demand=clamp(0.3+s.rep/160,0.2,0.95)*ph.demand*(0.9+rnd(s)*0.2);const covers=seatsOf(s)*w.turns*7*demand*Math.min(1,svc);let c=covers;
   for(const m in w.matPerCover){const per=w.matPerCover[m];if(per>0)c=Math.min(c,s.inv[m]/per);}
   for(const m in w.matPerCover)s.inv[m]=Math.max(0,s.inv[m]-c*w.matPerCover[m]);
+  {let rv=0;for(const m in w.matPerCover)rv+=c*w.matPerCover[m]*itemPrice(s,m);rv=Math.round(rv);R.rmat=(R.rmat||0)+rv;s.restMat=(s.restMat||0)+rv;}
   for(const m of ['meat','chicken','veg','fish']){const q=s.inv[m]||0;if(q>0){const spo=Math.round(q*0.02*spoilMul(s)*10)/10;s.inv[m]=Math.max(0,q-spo);s.spoilVal=(s.spoilVal||0)+spo*itemPrice(s,m);}}
   const rev=c*w.avgCheck*(1+(s.rep-20)/400);s.cash+=rev;R.rev+=rev;R.walk=Math.round(c);R.notes.push('زبائن الصالة: '+Math.round(c)+' ('+fmt(rev)+')');if(c<covers*0.6){R.notes.push('خسرت زبائن لنقص خامات أو طاقم.');s.rep-=0.5;}}
  // staff depth: experience from worked weeks, morale drift, quits (never offline)
@@ -394,7 +395,7 @@ export function advance(s){
    if(morale(s)<20&&rs[1])s.staff[rs[1]]--;
    R.notes.push('🚪 '+(morale(s)<20&&rs[1]?'اتنين':'واحد')+' من الطاقم ساب الشغل بسبب المعنويات الواطية ('+morale(s)+').');s.log.unshift('استقالة: معنويات واطية ('+morale(s)+').');}}
  // costs
- R.wages=wageWeek(s);s.cash-=R.wages;
+ R.wages=wageWeek(s);s.cash-=R.wages;attribWage(s,R.wages);
  if(s.loan&&s.loan.bal>0){const it=Math.round(s.loan.bal*s.loan.rate);s.cash-=it;R.over=(R.over||0)+it;R.notes.push('فائدة القرض قصير الأجل: '+fmt(it)+' (رصيد القرض '+fmt(s.loan.bal)+').');}
  // supplier deferred bills due this week — always collected (crisis path handles negative cash)
  if(s.bills&&s.bills.length){const due=s.bills.filter(b=>b.due<=s.week);s.bills=s.bills.filter(b=>b.due>s.week);
@@ -473,6 +474,27 @@ export function liquidity(s){const w=wageWeek(s);const runway=w>0?s.cash/w:99;re
 export function celebrate(s,p,c,R){s.ms=(s.ms||0)+1;const reg=!c.urgent&&c.name!=='الإفراج عن المحتجز';if(reg)s.rep=Math.min(100,s.rep+0.4);
  (s.cele=s.cele||[]).unshift({week:s.week,name:c.name,amt:c.amt,client:p.client,rep:reg?0.4:0,type:typeOf(s,p.type).name});if(s.cele.length>8)s.cele.pop();if(R)R.cele=(R.cele||0)+1;}
 export const badges=s=>{const n=s.ms||0,d=s.done.length;return [[1,'🥉 أول مستخلص'],[5,'🥈 5 مستخلصات'],[15,'🥇 15 مستخلص'],[30,'🏆 30 مستخلص']].filter(b=>n>=b[0]).map(b=>b[1]).concat([[1,'🏁 أول تسليم'],[5,'🏅 5 تسليمات']].filter(b=>d>=b[0]).map(b=>b[1]));};
+// ---- Phase 2-B: wage attribution helper + accounting analytics (read-only over real state) ----
+function attribWage(s,wg){let tot=0;for(const p of s.projects)tot+=p._eff||0;if(tot<=0)return;for(const p of s.projects)p.wageAcc=(p.wageAcc||0)+wg*(p._eff||0)/tot;}
+export function receivablesList(s){const list=[];for(const p of [...s.projects,...(s.done||[])])for(const c of (p.claims||[])){if(c.paid)continue;list.push({client:p.client,proj:typeOf(s,p.type).name,name:c.name,amt:Math.round(c.amt),due:c.due,late:c.due<=s.week});}list.sort((a,b)=>a.due-b.due);return {list,total:list.reduce((a,x)=>a+x.amt,0)};}
+export function payables(s){const bills=(s.bills||[]).map(b=>({mat:b.mat,amt:Math.round(b.amt),due:b.due,late:b.due<=s.week}));const billTotal=bills.reduce((a,b)=>a+b.amt,0);const wg=wageWeek(s);const loan=s.loan&&s.loan.bal>0?{bal:Math.round(s.loan.bal),weekly:Math.round(s.loan.bal*s.loan.rate)}:null;const w2t=(13-s.week%13)%13;const taxEst=Math.max(2000,Math.round((s.taxAcc||0)*0.02));return {bills,billTotal,loan,wages:Math.round(wg),taxEst,taxDueWeek:s.week+w2t,total:billTotal+(loan?loan.bal:0)+Math.round(wg)};}
+export function finSummary(s){const r=receivablesList(s),p=payables(s);return {cash:Math.round(s.cash),recv:r.total,pay:p.total,net:Math.round(s.cash)+r.total-p.total};}
+export function cashflow(s,n=8){return s.history.slice(0,n).map(r=>({week:r.week,inflow:Math.round(r.rev),out:Math.round((r.wages||0)+(r.mats||0)+(r.over||0)),net:Math.round(r.rev-(r.wages||0)-(r.mats||0)-(r.over||0)),cash:r.cash})).reverse();}
+export function pl(s){const rows=s.history.map(r=>({week:r.week,rev:r.rev||0,wages:r.wages||0,mats:r.mats||0,over:r.over||0}));const agg=rs=>{const a={rev:0,wages:0,mats:0,over:0};for(const r of rs){a.rev+=r.rev;a.wages+=r.wages;a.mats+=r.mats;a.over+=r.over;}a.net=Math.round(a.rev-a.wages-a.mats-a.over);a.rev=Math.round(a.rev);a.wages=Math.round(a.wages);a.mats=Math.round(a.mats);a.over=Math.round(a.over);return a;};
+ const weekly=rows.slice(0,6).map(r=>Object.assign({label:'\u0623\u0633\u0628\u0648\u0639 '+r.week},agg([r]))).reverse();
+ const buckets=(sz,last,pre)=>{const m={};for(const r of rows){const k=Math.ceil(r.week/sz);(m[k]=m[k]||[]).push(r);}return Object.keys(m).map(Number).sort((a,b)=>b-a).slice(0,last).map(k=>Object.assign({label:pre+k},agg(m[k]))).reverse();};
+ return {weekly,monthly:buckets(4,3,'\u0634\u0647\u0631 '),quarterly:buckets(13,2,'\u0631\u0628\u0639 ')};}
+export function projectPL(s){const out=[];for(const p of [...s.projects,...(s.done||[]).slice(-5).reverse()]){const t=typeOf(s,p.type);const direct=Math.round((p.matCost||0)+(p.wageAcc||0)+(p.mobCost||0)+(p.pen||0));out.push({id:p.id,name:t.name,client:p.client,active:!p.finished,price:Math.round(p.price),paid:Math.round(p.paid||0),remain:Math.round(p.price-(p.paid||0)),mat:Math.round(p.matCost||0),wage:Math.round(p.wageAcc||0),mob:Math.round(p.mobCost||0),pen:Math.round(p.pen||0),direct,margin:Math.round((p.paid||0)-direct)});}return out;}
+export function forecast(s,n=8){const r=receivablesList(s).list,p=payables(s),lg=logisticsWeek(s);const rows=[];let cash=s.cash,minCash=s.cash,minWeek=s.week;
+ for(let i=1;i<=n;i++){const w=s.week+i;const inn=r.filter(x=>x.due===w).reduce((a,x)=>a+x.amt,0);const overdue=i===1?r.filter(x=>x.due<=s.week).reduce((a,x)=>a+x.amt,0):0;const bl=p.bills.filter(b=>b.due===w).reduce((a,b)=>a+b.amt,0);const out=bl+p.wages+(p.loan?p.loan.weekly:0)+lg+(w%13===0?p.taxEst:0);cash+=inn+overdue-out;rows.push({week:w,inflow:Math.round(inn+overdue),out:Math.round(out),cash:Math.round(cash)});if(cash<minCash){minCash=cash;minWeek=w;}}
+ return {rows,minCash:Math.round(minCash),minWeek};}
+export function riskLevel(s){const f=forecast(s,8),wg=wageWeek(s);
+ if(s.cash<0||(s.debtWeeks||0)>0)return {level:'danger',why:'\u0627\u0644\u0643\u0627\u0634 \u0633\u0627\u0644\u0628 \u2014 \u0633\u062f\u0627\u062f \u0627\u0644\u0627\u0644\u062a\u0632\u0627\u0645\u0627\u062a \u0645\u0647\u062f\u062f.'};
+ if(f.minCash<0)return {level:'danger',why:'\u0627\u0644\u062a\u0646\u0628\u0624: \u0627\u0644\u0643\u0627\u0634 \u0628\u064a\u0646\u0632\u0644 \u062a\u062d\u062a \u0627\u0644\u0635\u0641\u0631 \u0623\u0633\u0628\u0648\u0639 '+f.minWeek+' \u0644\u0648 \u0645\u0641\u064a\u0634 \u062a\u062d\u0635\u064a\u0644 \u062c\u062f\u064a\u062f.'};
+ if(f.minCash<wg*2)return {level:'warn',why:'\u0623\u0642\u0644 \u0646\u0642\u0637\u0629 \u0645\u062a\u0648\u0642\u0639\u0629 ('+fmt(f.minCash)+') \u0623\u0642\u0644 \u0645\u0646 \u0627\u062d\u062a\u064a\u0627\u0637\u064a \u0623\u0633\u0628\u0648\u0639\u064a\u0646 \u0623\u062c\u0648\u0631.'};
+ return {level:'safe',why:'\u0627\u0644\u0643\u0627\u0634 \u0645\u063a\u0637\u064a \u0627\u0644\u0627\u0644\u062a\u0632\u0627\u0645\u0627\u062a \u0627\u0644\u0645\u062a\u0648\u0642\u0639\u0629 8 \u0623\u0633\u0627\u0628\u064a\u0639 \u0642\u062f\u0627\u0645 \u0628\u0623\u0645\u0627\u0646.'};}
+export function restPL(s){return {mat:Math.round(s.restMat||0),spoil:Math.round(s.spoilVal||0)};}
+
 // ---- offline progress (safe design) ----
 // 1 real hour = 1 game week, max 7 weeks. Only funded, staffed work with stock already owned advances.
 // No tenders, events, market moves, buying, hiring, loans, taxes or late-penalties; cash never goes below zero.
@@ -500,23 +522,24 @@ export function catchUp(s,now){
     s.rep+=4+resDelivRep(s);awardRes(s,deliveryPts(t),'تسليم '+t.name);p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name+' (وانت بره اللعبة)');A.done.push(t.name);}}
   s.projects=s.projects.filter(p=>!p.finished);
   // owed milestone payments arrive on schedule (no late-payer surprises while away)
-  for(const p of [...s.projects,...s.done])for(const c of (p.claims||[])){if(c.paid||c.due>s.week)continue;c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;A.paid+=c.amt;(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});celebrate(s,p,c,R);}
+  for(const p of [...s.projects,...s.done])for(const c of (p.claims||[])){if(c.paid||c.due>s.week)continue;c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;A.paid+=c.amt;R.rev+=c.amt;(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});celebrate(s,p,c,R);}
   if(P.walkin){const w=P.walkin;const svc=clamp(capacity(s)/(NOM*0.6*seatsOf(s)/w.seats),0.2,1.2);const demand=clamp(0.3+s.rep/160,0.2,0.95)*(0.9+rnd(s)*0.2);let c=seatsOf(s)*w.turns*7*demand*Math.min(1,svc);
    for(const m in w.matPerCover){const per=w.matPerCover[m];if(per>0)c=Math.min(c,s.inv[m]/per);}
    for(const m in w.matPerCover)s.inv[m]=Math.max(0,s.inv[m]-c*w.matPerCover[m]);
+   {let rv=0;for(const m in w.matPerCover)rv+=c*w.matPerCover[m]*itemPrice(s,m);rv=Math.round(rv);R.rmat=(R.rmat||0)+rv;s.restMat=(s.restMat||0)+rv;}
    for(const m of ['meat','chicken','veg','fish']){const q=s.inv[m]||0;if(q>0){const spo=Math.round(q*0.02*10)/10;s.inv[m]=Math.max(0,q-spo);}}
-   const rev=c*w.avgCheck*(1+(s.rep-20)/400);s.cash+=rev;A.paid+=rev;A.walk+=Math.round(c);}
-  s.cash-=wg;A.wages+=wg;s.taxAcc=(s.taxAcc||0)+(A.paid-paid0);if(taxDue){s.cash-=taxDue;A.tax=(A.tax||0)+taxDue;s.taxAcc=0;}
+   const rev=c*w.avgCheck*(1+(s.rep-20)/400);s.cash+=rev;A.paid+=rev;R.rev+=rev;A.walk+=Math.round(c);}
+  s.cash-=wg;A.wages+=wg;R.wages=wg;attribWage(s,wg);s.taxAcc=(s.taxAcc||0)+(A.paid-paid0);if(taxDue){s.cash-=taxDue;A.tax=(A.tax||0)+taxDue;R.over=(R.over||0)+taxDue;s.taxAcc=0;}
   // deferred supplier bills: offline pays only what the cash safely covers; the rest wait for you
-  if(s.bills&&s.bills.length){const keep=[];for(const b of s.bills){if(b.due<=s.week){if(s.cash-wg>=b.amt){s.cash-=b.amt;A.bills=(A.bills||0)+b.amt;}else keep.push(b);}else keep.push(b);}s.bills=keep;}
-  {const lg=logisticsWeek(s);if(lg>0&&s.cash-wg>=lg){s.cash-=lg;A.log=(A.log||0)+lg;}}
+  if(s.bills&&s.bills.length){const keep=[];for(const b of s.bills){if(b.due<=s.week){if(s.cash-wg>=b.amt){s.cash-=b.amt;A.bills=(A.bills||0)+b.amt;R.mats=(R.mats||0)+b.amt;}else keep.push(b);}else keep.push(b);}s.bills=keep;}
+  {const lg=logisticsWeek(s);if(lg>0&&s.cash-wg>=lg){s.cash-=lg;A.log=(A.log||0)+lg;R.over=(R.over||0)+lg;}}
   {s.expAcc=s.expAcc||{};s.exp=s.exp||{};const busy2=any||!!P.walkin;
    if(busy2){for(const r of P.needRoles){if(s.staff[r]>0){s.expAcc[r]=(s.expAcc[r]||0)+1;
     if(s.expAcc[r]>=expThresh(s)&&expLvl(s,r)<5){s.exp[r]=expLvl(s,r)+1;s.expAcc[r]=0;}}}}
    else for(const r of P.needRoles)s.expAcc[r]=Math.max(0,(s.expAcc[r]||0)-1);
    const mT=clamp(50+wageBoost(s)*120+hqLvl(s,'house')*0.8+(busy2?8:s.projects.length?0:-15),10,100);
    s.morale=clamp(Math.round(morale(s)+(mT-morale(s))*0.25),5,100);}
-  s.week++;A.weeks++;tickHQ(s,R);for(const n of R.notes)A.stages.push(n);
+  s.week++;A.weeks++;tickHQ(s,R);R.cash=Math.round(s.cash);R.rep=Math.round(s.rep);R.off=1;s.history.unshift(R);if(s.history.length>60)s.history.pop();for(const n of R.notes)A.stages.push(n);
   if(!any&&!s.projects.length&&!P.walkin){break;}
  }
  s.offlineMode=false;trackLevelPts(s,null);s.rep=clamp(s.rep,0,100);
