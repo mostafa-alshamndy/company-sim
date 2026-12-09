@@ -1,6 +1,6 @@
 {
  "asOf": "2026-12-09",
- "note": "خامات التشطيب والخضار والبقوليات والتغليف لسه تقديرات (est). الباقي من مصادر منشورة بتاريخها.",
+ "note": "مواد التشطيب (finish) والمعدات لسه تقديرات (est). الباقي من مصادر منشورة بتاريخها.",
  "items": {
   "steel": {
    "label": "حديد التسليح",
@@ -61,23 +61,29 @@
   "veg": {
    "label": "خضار وفاكهة",
    "unit": "كجم",
-   "price": 25,
-   "est": true,
-   "source": null
+   "price": 18,
+   "est": false,
+   "source": "https://www.alnafezah.com/162459",
+   "date": "2026-12-09",
+   "note": "متوسط سلة خضار شائعة (طماطم/بطاطس/بصل/كوسة/فلفل/خيار)"
   },
   "dry": {
    "label": "أرز وزيت ومكرونة",
    "unit": "كجم",
-   "price": 45,
-   "est": true,
-   "source": null
+   "price": 40,
+   "est": false,
+   "source": "https://www.almasryalyoum.com/news/details/4432846",
+   "date": "2026-12-09",
+   "note": "أرز 34.4، دقيق 27.8، مكرونة 26.8، سكر 33.7، فول 53.8؛ مع الزيت يقارب 40"
   },
   "pack": {
    "label": "عبوات وتغليف",
    "unit": "وحدة",
-   "price": 6,
-   "est": true,
-   "source": null
+   "price": 5,
+   "est": false,
+   "source": "https://suppliereg.com/product/%d9%88%d8%ac%d8%a8%d8%a7%d8%aa-1-%d8%b9%d9%8a%d9%86-%d8%a8%d8%a7%d9%84%d8%ba%d8%b7%d8%a7%d8%a1-200-%d8%b7%d8%a8%d9%82",
+   "date": "2026-12-09",
+   "note": "علبة وجبة بالغطاء ~4.8 ج (جملة 200)"
   }
  },
  "wages": {
