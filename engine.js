@@ -56,7 +56,7 @@ export function tickBuilds(s){if(!s.builds||!s.builds.length)return;const rest=[
 export function buyWeekStock(s,m){const w=pack(s).walkin;if(!w)return 'مفيش صالة';const need=Math.ceil(needPerWeek(s,m)-(s.inv[m]||0));if(need<=0)return 'المخزن يكفي أسبوع';return buy(s,m,need);}
 export const typeOf=(s,id)=>pack(s).contractTypes.find(t=>t.id===id);
 export function bid(s,offerId,price){const o=s.offers.find(x=>x.id===offerId);if(!o)return 'العرض مش موجود';
- if(!s.bids[offerId]&&s.projects.length+Object.keys(s.bids).length>=3+level(s))return 'وصلت للحد الأقصى من المشاريع في مستواك ('+(3+level(s))+')'; if(price>o.budget)return 'السعر أعلى من ميزانية العميل ('+fmt(o.budget)+')'; s.bids[offerId]=Math.round(price); 
+ if(!s.bids[offerId]&&s.projects.length+Object.keys(s.bids).length>=maxProjects(s))return 'وصلت للحد الأقصى من المشاريع في مستواك ('+maxProjects(s)+')'; if(price>o.budget)return 'السعر أعلى من ميزانية العميل ('+fmt(o.budget)+')'; s.bids[offerId]=Math.round(price); 
  s.dir.bids++;const m=(price-o.fair)/o.fair;s.dir.risk=s.dir.risk*0.7+(-m)*0.3;if(m<-0.1)s.dir.low++;return null;}
 export function buy(s,m,q){if(q<=0)return 'الكمية غلط';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m)));if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.inv[m]+=q;return null;}
 export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.staff[r]++;(s.expAcc=s.expAcc||{})[r]=0;return null;}
@@ -389,7 +389,7 @@ export function catchUp(s,now){
    else for(const r of P.needRoles)s.expAcc[r]=Math.max(0,(s.expAcc[r]||0)-1);
    const mT=clamp(50+wageBoost(s)*120+hqLvl(s,'house')*0.8+(busy2?8:s.projects.length?0:-15),10,100);
    s.morale=clamp(Math.round(morale(s)+(mT-morale(s))*0.25),5,100);}
-  s.week++;A.weeks++;
+  s.week++;A.weeks++;tickHQ(s,R);for(const n of R.notes)A.stages.push(n);
   if(!any&&!s.projects.length&&!P.walkin){break;}
  }
  s.offlineMode=false;s.rep=clamp(s.rep,0,100);
