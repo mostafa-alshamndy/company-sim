@@ -94,8 +94,8 @@ function draw(){const root=$('#app');if(!S){root.innerHTML=wizard();return;}
  if(tab==='work'){const cv=$('#cv');if(cv){if(!scene||scene.cv!==cv){scene=createScene(cv);scene.cv=cv;}
   const p=S.projects.find(x=>x.id===sel)||S.projects[0];
   if(S.sector==='contracting'){const ph={};let fl=3;if(p){const t=E.typeOf(S,p.type);fl=p.type==='building'?3:p.type==='shop'?1:2;const c01=x=>Math.max(0,Math.min(1,x));t.stages.forEach((st,i)=>{const sp=i<p.stage?1:i===p.stage?c01((p.acc||0)/st[1]):0;const n=st[0];if(/الأساس/.test(n)&&/الهيكل/.test(n)){ph.found=c01(sp*2);ph.struct=c01(sp*2-1);}else if(/الحفر|تجهيز/.test(n))ph.exc=sp;else if(/الأساس/.test(n))ph.found=sp;else if(/الهيكل|الأدوار/.test(n))ph.struct=sp;else if(/المباني/.test(n))ph.brick=sp;else if(/المحارة|التشطيب/.test(n))ph.fin=sp;else if(/الواجهات/.test(n))ph.facade=sp;else if(/الاستلام/.test(n))ph.handover=sp;});}
-   scene.site(ph,fl,S.equip.includes('crane'),p?p.stage:0);}
-  else{const staffN=Object.values(S.staff).reduce((a,b)=>a+b,0);scene.resto(Math.min(1,.12+S.week/9),Math.min(1,.3+S.rep/150),staffN,S.rep);}
+   scene.site(ph,fl,S.equip.includes('crane'),p?p.stage:0,{lv:E.level(S),equip:S.equip,staff:Object.values(S.staff).reduce((a,b)=>a+b,0)});}
+  else{const staffN=Object.values(S.staff).reduce((a,b)=>a+b,0);scene.resto(Math.min(1,.12+S.week/9),Math.min(1,.3+S.rep/150),staffN,S.rep,{lv:E.level(S),equip:S.equip,staff:staffN});}
   scene.start();}}else if(scene){scene.stop();scene=null;}
 }
 S=load();if(S&&S.v!==E.VERSION)S=null;if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}draw();
