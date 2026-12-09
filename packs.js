@@ -7,13 +7,13 @@ contracting: {
   id:'contracting', name:'مقاولات وإنشاءات', icon:'🏗️', capital:[500000,1000000,2000000],
   roles:{ engineer:{name:'مهندس موقع',wage:W.engineer.monthly,skill:3}, foreman:{name:'مقاول باطن / ملاحظ',wage:W.foreman.monthly,skill:2}, worker:{name:'عامل',wage:W.worker.monthly,skill:1}, accountant:{name:'محاسب',wage:W.accountant.monthly,skill:0}, driver:{name:'سائق / ونش',wage:W.driver.monthly,skill:1} },
   startStaff:{engineer:1,foreman:1,worker:3,accountant:0,driver:0},
-  materials:['steel','cement','bricks','sand','finish'],
+  materials:['steel','cement','agg','sand','form','bricks','finish'],
   needRoles:['engineer','foreman','worker'],
   equipment:[{id:'mixer',name:'خلاطة خرسانة',cost:60000,boost:0.10,upkeep:600},{id:'crane',name:'ونش',cost:250000,boost:0.25,upkeep:2500},{id:'scaffold',name:'سقالات',cost:90000,boost:0.12,upkeep:300}],
   contractTypes:[
-   {id:'villa',name:'فيلا سكنية',size:1,stages:[['تجهيز الأرض',2,{sand:20}],['الأساسات',3,{steel:6,cement:25,sand:60}],['الهيكل الخرساني',5,{steel:14,cement:45,sand:90}],['المباني',4,{bricks:22,cement:15,sand:40}],['التشطيبات',6,{finish:60,cement:10}],['الواجهات',2,{finish:25}],['التسليم',1,{}]],baseCost:2400000,minRep:0},
-   {id:'shop',name:'محل تجاري',size:0.4,stages:[['تجهيز',1,{sand:5}],['الهيكل',2,{steel:3,cement:12,sand:20}],['المباني',2,{bricks:8,cement:6}],['التشطيبات',3,{finish:22}],['التسليم',1,{}]],baseCost:800000,minRep:0},
-   {id:'building',name:'عمارة سكنية',size:2.5,stages:[['تجهيز الأرض',3,{sand:40}],['الأساسات',4,{steel:20,cement:70,sand:120}],['الأدوار',9,{steel:45,cement:140,sand:200}],['المباني',6,{bricks:70,cement:40,sand:90}],['التشطيبات',8,{finish:170,cement:30}],['الواجهات',3,{finish:60}],['التسليم',1,{}]],baseCost:7500000,minRep:25}
+   {id:'villa',name:'فيلا سكنية',size:1,stages:[['الحفر والتجهيز',2,{sand:20}],['الأساسات (خرسانة مسلحة)',3,{steel:2.5,cement:12,sand:16,agg:28,form:15}],['الهيكل الخرساني (أعمدة وأسقف)',5,{steel:9.5,cement:30,sand:38,agg:68,form:60}],['المباني (طوب ومونة)',4,{bricks:35,cement:12,sand:28}],['المحارة والتشطيبات',6,{finish:380,cement:8,sand:30}],['الواجهات',2,{finish:120}],['الاستلام النهائي',1,{}]],baseCost:2400000,minRep:0},
+   {id:'shop',name:'محل تجاري',size:0.4,stages:[['تجهيز الموقع',1,{sand:5}],['الأساسات والهيكل',2,{steel:2.5,cement:9,sand:11,agg:20,form:20}],['المباني',2,{bricks:6,cement:3,sand:6}],['المحارة والتشطيبات',3,{finish:120,cement:3,sand:5}],['الاستلام',1,{}]],baseCost:800000,minRep:0},
+   {id:'building',name:'عمارة سكنية',size:2.5,stages:[['الحفر والتجهيز',3,{sand:60}],['الأساسات',4,{steel:8,cement:40,sand:55,agg:95,form:50}],['الأدوار (هيكل خرساني)',9,{steel:32,cement:86,sand:108,agg:195,form:190}],['المباني',6,{bricks:110,cement:35,sand:85}],['المحارة والتشطيبات',8,{finish:1100,cement:25,sand:90}],['الواجهات',3,{finish:150}],['الاستلام',1,{}]],baseCost:7500000,minRep:25}
   ],
   clients:['م. أحمد سليمان','شركة النيل للتطوير','الحاج رمضان','أ. هالة منصور','مستثمر خليجي'],
   scene:'site', terms:{advance:0.15,retention:0.05}, overhead:R.contracting_office.monthly, levelNames:['شركة ناشئة','مقاول معروف','مقاول كبير','مجموعة إنشائية']
