@@ -102,6 +102,13 @@
    "source": "https://woodifygroup.com/blog/wood-and-board-prices-egypt",
    "date": "2026-12-01",
    "note": "كونتر 12مم ~995 للوح 244×122؛ الاستهلاك محسوب بعد خصم إعادة الاستخدام"
+  },
+  "conc": {
+   "label": "خرسانة جاهزة",
+   "unit": "متر مكعب",
+   "price": 2000,
+   "est": true,
+   "source": "تقدير: تكلفة الخامات ~1626 ج/م³ + هامش تصنيع ونقل"
   }
  },
  "wages": {
