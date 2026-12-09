@@ -170,6 +170,7 @@ export function allocCrew(s,cap){
   used=alloc.reduce((a,b)=>a+b,0);open=still;}
  return alloc;}
 function projectProgress(s,p,capLeft){
+ if(p.hold>0){p.hold--;p.stuck='حدث موقع';p.wait=true;return {used:0,eff:0};}
  const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;const speed=Math.min(1,capLeft/need);
  // materials limit
  let matF=1;const wkNeed={};for(const m in st[2]){wkNeed[m]=st[2][m]/st[1];if(wkNeed[m]>0)matF=Math.min(matF,s.inv[m]/wkNeed[m]);}
@@ -177,7 +178,7 @@ function projectProgress(s,p,capLeft){
  for(const m in wkNeed)s.inv[m]=Math.max(0,s.inv[m]-wkNeed[m]*eff);
  const old0=p.acc;p.acc+=eff*(p.quality||1);gateClamp(s,p,st,old0);p.stuck=(eff<0.5)?(matF<speed?'خامات':'عمالة'):null;p.wait=(eff<0.5);
  return {used:capLeft>0?Math.min(capLeft,need):0,eff};}
-const EVENTS={
+export const EVENTS={
  price:{sectors:null,tip:'نصيحة المستشار: لو عندك كاش، الشراء الآن قبل الزيادة يوفر 12% من تكلفة الخامة للأسابيع القادمة، وهو القرار الأفضل غالبًا.',make:s=>{const m=pick(s,pack(s).materials);return {t:'ارتفاع مفاجئ',x:'سعر '+PRICES.items[m].label+' زاد 12%. تشتري دلوقتي بالسعر القديم؟',m,o:['اشتري بكمية آمنة (4 أسابيع)','استنى']};},
   apply:(s,e,i)=>{const m=e.m;const old=itemPrice(s,m);s.market.idx[m]*=1.12;if(i===0){const q=Math.max(1,Math.ceil(needPerWeek(s,m)*4));const c=old*q;if(c<=s.cash){s.cash-=c;s.inv[m]+=q;s.dir.hoard++;return 'اشتريت '+q+' بالسعر القديم.';}return 'الكاش مش كفاية للشراء.';}return 'السعر زاد وانت استنيت.';}},
  sick:{tip:'نصيحة المستشار: دفع البدل (5000) أرخص غالبًا من أسبوعين إنتاجية ناقصة 30%، خصوصًا لو عندك مشاريع بمهل تسليم.',make:s=>({t:'مرض موظفين',x:'ناس من الطاقم مرضت. تدفع بدل أجر وتكمل؟',o:['ادفع بدل (5000) وكمل','اخصم وقلل الإنتاج']}),apply:(s,e,i)=>{if(i===0){s.cash-=5000;return 'دفعت 5000.';}s.sickWeeks=2;return 'الإنتاجية هتقل أسبوعين.';}},
@@ -193,7 +194,22 @@ const EVENTS={
     if(s.cash<cost){if(s.staff[r]>0)s.staff[r]--;s.morale=Math.max(5,morale(s)-6);return 'الكاش مش كفاية لمطابقة العرض، فمشي واحد من الطاقم.';}
     s.cash-=cost;s.morale=Math.min(100,morale(s)+5);return 'طابقت العرض ('+fmt(cost)+'). الطاقم فضل ومعنوياته ارتفعت.';}
    if(s.staff[r]>0)s.staff[r]--;if(s.exp&&s.exp[r]>0)s.exp[r]--;s.morale=Math.max(5,morale(s)-6);
-   return 'مشي واحد من طاقم '+P.roles[r].name+'. المعنويات -6.';}}};
+   return 'مشي واحد من طاقم '+P.roles[r].name+'. المعنويات -6.';}},
+ concrete:{w:0.5,sectors:['contracting'],when:s=>s.projects.length>0,tip:'نصيحة المستشار: التوريد العاجل بفرق سعر بيحافظ على ميعاد التسليم والسمعة؛ الوقف أسبوع بيأخر المستخلصات وبيحسب في غرامة التأخير لو الميعاد ضيق. قارن الفرق بتكلفة أسبوع تأخير.',make:s=>{const p=pick(s,s.projects);const c=Math.max(6000,Math.round(p.price*0.03/1000)*1000);return {t:'تأخير توريد الخرسانة',x:'مورد الخرسانة اعتذر عن صبة مجدولة في '+typeOf(s,p.type).name+' ('+p.client+'). التوريد العاجل من مورد تاني بفرق '+fmt(c)+'، ولا الاستناد للمورد الحالي هيوقف المشروع أسبوع.',pid:p.id,c,o:['توريد عاجل ('+fmt(c)+')','استنى المورد (وقف أسبوع)']};},
+  apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص، مفيش تأثير.';
+   if(i===0){if(s.cash<e.c){p.hold=(p.hold||0)+1;return 'الكاش مش كفاية للتوريد العاجل، فالمشروع وقف أسبوع.';}s.cash-=e.c;return 'دفعت '+fmt(e.c)+' والصبة تمت في معادها.';}
+   p.hold=(p.hold||0)+1;return 'المشروع واقف أسبوع بانتظار المورد.';}},
+ equip:{w:0.5,sectors:['contracting'],when:s=>s.projects.length>0,tip:'نصيحة المستشار: الإصلاح الفوري غالبًا أوفر من نقص الطاقة أسبوعين لو عندك مشاريع شغالة، لأن الأجور بتتدفع سواء اشتغلنا أو لأ. رقّي الورشة عشان تقلل الصيانة.',make:s=>{const c=Math.round((6000+s.week*150)/1000)*1000;return {t:'عطل في المعدات',x:'معدة أساسية عطلت في الموقع. الإصلاح الفوري بـ'+fmt(c)+'، ولا الطاقة هتنزل 15% لمدة أسبوعين لحد ما تتصلح على مهلها.',c,o:['إصلاح فوري ('+fmt(c)+')','شغل بطاقة أقل أسبوعين']};},
+  apply:(s,e,i)=>{if(i===0){if(s.cash<e.c){s.equipDown=2;return 'الكاش مش كفاية للإصلاح الفوري — الطاقة هتقل أسبوعين.';}s.cash-=e.c;return 'اتصلحت فورًا ('+fmt(e.c)+').';}s.equipDown=2;return 'الطاقة أقل 15% لمدة أسبوعين لحد ما المعدة تتصلح.';}},
+ consult:{w:0.5,sectors:['contracting'],when:s=>s.projects.some(p=>p.acc>0.5),tip:'نصيحة المستشار: إعادة التنفيذ بتضيع شغل بس بترفع السمعة (+1) وبتحمي سجل الجودة؛ التسوية أسرع وبتكلف كاش. لو المشروع قريب من ميعاد التسليم، التسوية غالبًا أرخص من غرامة التأخير.',make:s=>{const ps=s.projects.filter(p=>p.acc>0.5);const p=pick(s,ps);const t=typeOf(s,p.type);const c=Math.max(5000,Math.round(p.price*0.015/1000)*1000);return {t:'رفض استشاري',x:'الاستشاري رفض جزء من "'+t.stages[p.stage][0]+'" في '+t.name+' ('+p.client+') بسبب ملاحظات جودة. إعادة التنفيذ هتضيع نص تقدم المرحلة الحالية، أو تسوية وتسريع اعتماد بـ'+fmt(c)+'.',pid:p.id,c,o:['إعادة تنفيذ (نص تقدم المرحلة)','تسوية واعتماد ('+fmt(c)+')']};},
+  apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص.';
+   if(i===0){p.acc=(p.acc||0)*0.5;s.rep=clamp(s.rep+1,0,100);return 'أعدت التنفيذ بشكل سليم — السمعة +1، وتقدم المرحلة نزل للنص.';}
+   if(s.cash<e.c){p.acc=(p.acc||0)*0.5;return 'الكاش مش كفاية للتسوية — اضطررت لإعادة التنفيذ.';}
+   s.cash-=e.c;return 'اتفقت مع الاستشاري ('+fmt(e.c)+') والبند اتقبل.';}},
+ subcon:{w:0.5,sectors:['contracting'],when:s=>s.projects.length>0,tip:'نصيحة المستشار: وقف أسبوعين غالي لو في ميعاد تسليم قريب أو مستخلص مستني؛ بدل التسريع بيرجع مقاول الباطن للجدول فورًا. قارن البدل بتكلفة أسبوعين أجور وغرامة محتملة.',make:s=>{const p=pick(s,s.projects);const c=Math.max(5000,Math.round(p.price*0.02/1000)*1000);return {t:'مقاول باطن متأخر',x:'مقاول الباطن بتاع الأعمال المتخصصة في '+typeOf(s,p.type).name+' ('+p.client+') متأخر عن الجدول. بدل تسريع '+fmt(c)+' ولا المشروع يقف أسبوعين؟',pid:p.id,c,o:['بدل تسريع ('+fmt(c)+')','استنى (وقف أسبوعين)']};},
+  apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص.';
+   if(i===0){if(s.cash<e.c){p.hold=(p.hold||0)+2;return 'الكاش مش كفاية لبدل التسريع — وقف أسبوعين.';}s.cash-=e.c;return 'مقاول الباطن رجع للجدول ('+fmt(e.c)+').';}
+   p.hold=(p.hold||0)+2;return 'المشروع واقف أسبوعين بسبب مقاول الباطن.';}}};
 export function needPerWeek(s,m){let n=0;for(const p of s.projects){const st=stageNeed(s,p);if(st[2][m])n+=st[2][m]/st[1];}const w=pack(s).walkin;if(w&&w.matPerCover[m])n+=seatsOf(s)*w.turns*7*0.6*w.matPerCover[m];return n;}
 export function resolveEvent(s,i){const e=s.event;if(!e)return;const msg=EVENTS[e.id].apply(s,e,i);s.event=null;s.dir.decisions++;s.log.unshift('حدث: '+e.t+' → '+msg);return msg;}
 
@@ -258,7 +274,8 @@ export function advance(s){
    s.log.unshift('خسرت '+t.name+' لـ '+best.c.n+': '+why);R.notes.push('خسرت '+t.name+': '+why);}
   s.offers=s.offers.filter(x=>x.id!==o.id);delete s.bids[o.id];}
  // work
- let cap=capacity(s)*(s.sickWeeks>0?0.7:1);if(s.sickWeeks>0)s.sickWeeks--;let any=false;
+ let cap=capacity(s)*(s.sickWeeks>0?0.7:1);if(s.sickWeeks>0)s.sickWeeks--;
+ if(s.equipDown>0){cap*=0.85;s.equipDown--;}let any=false;
  if(s.stopWeek>0){cap=0;s.stopWeek--;}
  const _al=allocCrew(s,cap);let _ai=0;
  for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
@@ -332,12 +349,12 @@ export function advance(s){
   if(s.debtWeeks>0&&s.debtWeeks<grace){const left=grace-s.debtWeeks;R.notes.push('🚨 أزمة سيولة: الكاش سالب منذ '+s.debtWeeks+' أسبوع. باقي '+left+' أسبوع قبل الإفلاس'+(rc>0?' (مهلة أطول لأن لك مستحقات '+fmt(rc)+' عند العملاء)':'')+'. الحلول: مستخلص عاجل، قرض قصير الأجل، أو تقليل العمالة.');}
   if(s.debtWeeks>=grace){s.over='bankrupt';s.log.unshift('إفلاس: الكاش سالب '+s.debtWeeks+' أسابيع بدون حل.');}}
  s.week++;tickHQ(s,R);tickBuilds(s);
- if(rnd(s)<0.35&&!s.over){const ids=Object.keys(EVENTS).filter(k=>(!EVENTS[k].sectors||EVENTS[k].sectors.includes(s.sector))&&(k!=='poach'||(s.week>=8&&P.needRoles.some(r=>s.staff[r]>0))));const id=pick(s,ids);const e=EVENTS[id].make(s);s.event={id,...e};}
+ if(rnd(s)<0.35&&!s.over){const ids=Object.keys(EVENTS).filter(k=>(!EVENTS[k].sectors||EVENTS[k].sectors.includes(s.sector))&&(k!=='poach'||(s.week>=8&&P.needRoles.some(r=>s.staff[r]>0)))&&(!EVENTS[k].when||EVENTS[k].when(s)));let id=pick(s,ids);if(EVENTS[id].w&&rnd(s)>EVENTS[id].w){const ids2=ids.filter(k=>!EVENTS[k].w);if(ids2.length)id=pick(s,ids2);}const e=EVENTS[id].make(s);s.event={id,...e};}
 }
 export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);const cap=capacity(s);
  tips.push(s.cash<w*4?'الكاش ('+fmt(s.cash)+') يكفي أقل من 4 أسابيع من المصاريف ('+fmt(w)+' أسبوعيًا). قلل الصرف أو خد دفعات.':'الكاش يكفي '+(s.cash/w).toFixed(1)+' أسبوع من المصاريف الثابتة.');
  const need=s.projects.reduce((a,p)=>a+NOM*typeOf(s,p.type).size,0);if(P.needRoles&&cap<need)tips.push('طاقتك '+cap.toFixed(1)+' وبتحتاج حوالي '+need.toFixed(1)+' للشغل الحالي: فكر تعين.');if(cap>need*2&&s.projects.length)tips.push('طاقتك أكتر من الحاجة بكتير: الأجور بتضغط.');
- for(const p of s.projects){if(p.stuck)tips.push(typeOf(s,p.type).name+' واقف بسبب نقص '+p.stuck+'.');}
+ for(const p of s.projects){if(p.hold>0)tips.push(typeOf(s,p.type).name+' واقف '+p.hold+' أسبوع بسبب حدث في الموقع.');else if(p.stuck)tips.push(typeOf(s,p.type).name+' واقف بسبب نقص '+p.stuck+'.');}
  // cash-gap planning: compare burn rate with the next expected inflow
  {let nxt=null,nxtAmt=0,nxtName='';
   for(const p of [...s.projects,...s.done])for(const c of (p.claims||[]))if(!c.paid&&(nxt===null||c.due<nxt)){nxt=c.due;nxtAmt=c.amt;nxtName=c.name;}
@@ -398,7 +415,7 @@ export function catchUp(s,now){
   const wg=wageWeek(s);if(s.cash<wg*1.5){A.stop='الكاش مش كفاية لأجور أسبوع إضافي بأمان. وقفت عشان متدخلش في أزمة.';break;}
   const taxDue=(s.week%13===0)?Math.max(2000,Math.round((s.taxAcc||0)*0.02)):0;
   if(taxDue&&s.cash<taxDue+wg*2.5){A.stop='ضرايب وتأمينات ربع سنوية ('+fmt(taxDue)+') والكاش مش مغطيها بأمان — محتاجة قرارك.';break;}
-  tickBuilds(s);const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s);const _al=allocCrew(s,cap);let _ai=0,any=false;const paid0=A.paid;
+  tickBuilds(s);const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s)*(s.equipDown>0?0.85:1);if(s.equipDown>0)s.equipDown--;const _al=allocCrew(s,cap);let _ai=0,any=false;const paid0=A.paid;
   for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
    const st=t.stages[p.stage];
    while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});A.stages.push(t.name+': '+st[0]);p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
