@@ -152,7 +152,7 @@ export function createScene(canvas){
  }
  // ---- restaurant: fit-out grows with progress; customers fill seats with occupancy
  function resto(prog,occ,staff,rep,ex){
-  const g=dyn;const fit=clamp01(prog);
+  const g=dyn;const hasEq=id=>!ex||(ex.equip||[]).includes(id);const ghost=(w,h,d,x,y,z)=>box(w,h,d,0x93c5fd,x,y,z,{transparent:true,opacity:.35});const fit=clamp01(prog);
   g.add(box(24,.1,18,0xd8c9aa,0,.05,0,{}));
   // shell: bare concrete early, warm paint once fit-out starts
   const wallC=fit<.3?0xc9c9c9:0xf3ead7;
@@ -180,11 +180,11 @@ export function createScene(canvas){
    g.add(box(3,.1,1,0x6d4a2a,-7,1.7,-8.6));for(let i=0;i<6;i++)g.add(cyl(.14,.3,[0xf43f5e,0xf59e0b,0x84cc16][i%3],-9.5+i*1,1.95,-8.6));}
   // counter with display fridge and bar stools
   g.add(box(7,1,1.2,0x6d4a2a,5,.5,-6),box(7,.1,1.4,0x222,5,1.05,-6));
-  if(fit>=.55){g.add(box(1.8,1.3,1,0xe2e8f0,9,.75,-6,{metalness:.4}),box(1.7,.9,.9,0x93c5fd,9,.85,-6,{transparent:true,opacity:.5}));
+  if(fit>=.55){if(hasEq('fridge'))g.add(box(1.8,1.3,1,0xe2e8f0,9,.75,-6,{metalness:.4}),box(1.7,.9,.9,0x93c5fd,9,.85,-6,{transparent:true,opacity:.5}));
    for(let i=0;i<3;i++){const x=3+i*2;g.add(cyl(.22,.06,0x991b1b,x,.62,-4.9),cyl(.05,.6,0x333,x,.31,-4.9),cyl(.18,.03,0x333,x,.02,-4.9));}
    g.add(box(1.6,.9,.06,0x111827,5,2.5,-8.85),box(1.5,.8,.02,0x0ea5e9,5,2.5,-8.81));}
   // tables appear with fit-out; record seats for customers
-  const nT=fit<.55?0:Math.min(Math.round(4+clamp01((fit-.55)/.45)*10),4+Math.round(clamp01((rep||0)/150)*10));const seats=[];let k=0;
+  const TT=(ex&&ex.tables)||12;const nT=fit<.55?0:Math.min(18,Math.round(4+clamp01((fit-.55)/.45)*(TT-4)));const seats=[];let k=0;
   for(let r=0;r<3;r++)for(let c=0;c<6&&k<nT;c++,k++){const x=-8+c*3.2,z=-1.5+r*3.3;
    g.add(cyl(.7,.08,0x7b4f2a,x,.8,z),cyl(.07,.8,0x333,x,.4,z),cyl(.3,.03,0x333,x,.02,z));
    for(const [dx,dz] of [[1,0],[-1,0]]){g.add(box(.5,.08,.5,0xb0402a,x+dx,.5,z+dz),box(.5,.5,.08,0xb0402a,x+dx*1.22,.75,z+dz));seats.push([x+dx,z+dz]);}}
@@ -210,6 +210,22 @@ export function createScene(canvas){
   // customers seated at real seats
   const nC=Math.min(seats.length,Math.round(seats.length*occ));const order=[...seats.keys()].sort(()=>Math.random()-.5);
   for(let i=0;i<nC;i++){const [x,z]=seats[order[i]];const p=person([0x3b82f6,0xe11d48,0x22c55e,0xf59e0b][i%4],x,z);p.scale.setScalar(.9);p.userData.walk=null;g.add(p);}
+  // equipment: owned = real unit, not owned = translucent ghost you can tap to buy
+  if(hasEq('oven')){g.add(box(1.9,2,1.6,0xb7bcc2,-11,1,-1,{metalness:.6,roughness:.3}),box(1.5,.8,.1,0x111827,-10.2,1.2,-1),box(1.2,.5,.1,0xf97316,-10.2,1.2,-.94,{emissive:0xf97316,emissiveIntensity:.7}));}
+  else g.add(ghost(1.9,2,1.6,-11,1,-1));
+  if(!hasEq('fridge'))g.add(ghost(1.8,1.3,1,9,.75,-6));
+  if(hasEq('pos'))g.add(box(.9,.6,.7,0x1f2937,6.5,1.35,-6),box(.8,.45,.04,0x38bdf8,6.5,1.5,-5.64,{emissive:0x38bdf8,emissiveIntensity:.5}));
+  else g.add(ghost(.9,.6,.7,6.5,1.35,-6));
+  // tables being built: ghost table + timer
+  for(let i=0;i<((ex&&ex.pend)||0);i++){const k=nT+i;const r=Math.floor(k/6),c=k%6;const x=-8+c*3.2,z=-1.5+r*3.3;g.add(ghost(1.4,.8,1.4,x,.45,z));}
+  // hotspots
+  g.userData.pick=[];
+  for(const [key,x,y,z,w,h,d,txt,own,ly] of [
+   ['tbl',0,.6,2.7,22,1.2,9,'الطاولات',true,2.6],['oven',-11,1,-1,2.2,2.2,1.8,'الفرن',hasEq('oven'),3.2],['fridge',9,.75,-6,2,1.5,1.2,'التلاجة',hasEq('fridge'),2.6],['pos',6.5,1.35,-6,1.2,.9,1,'الكاشير',hasEq('pos'),2.4],
+   ['staff',-7,.9,-7,10,1.4,2.2,'الطاقم',true,2.8],['stock',-7,2.2,-8.6,8,1.2,1,'المخزن',true,2.6],['door',0,3.3,9.2,5,1.3,.8,'الواجهة',true,1.6]]){
+   const pm=box(w,h,d,0xffffff,x,y,z);const sel=ex&&ex.sel===key;pm.material=new THREE.MeshBasicMaterial({color:0x38bdf8,transparent:true,opacity:sel?.3:0,depthWrite:false});pm.castShadow=false;pm.userData.pickKey=key;g.add(pm);g.userData.pick.push(pm);
+   const sp=label((own?'':'+ ')+txt,own?'#86efac':'#facc15');sp.scale.set(3.4,.92,1);sp.position.set(x,y+ly,z);g.add(sp);}
+  if(ex&&ex.pend){const sp=label('طاولة تحت الإنشاء',"#facc15");sp.scale.set(4,1.05,1);sp.position.set(0,3.4,4);g.add(sp);}
   hq(g,ex,-8,15.4,'r');
   if(ex&&ex.lv>=3){g.add(box(12,3.4,.3,0xf3ead7,19,1.7,-9),box(.3,3.4,8,0xf3ead7,13,1.7,-5),box(5,.8,.1,0xf59e0b,19,3.6,-8.8,{emissive:0xf59e0b,emissiveIntensity:.35}));}
   tgt.set(0,1.5,3);dist=24+(ex&&ex.lv>=1?4:0);
@@ -218,4 +234,4 @@ export function createScene(canvas){
  function render(t){resize();place();for(const f of anims)f(t);if(crane)crane.rotation.y=Math.sin(t/3000)*.8;for(const p of walkers){const w=p.userData.walk;w.t+=.01;p.position.x=w.x+Math.sin(w.t)*1.2;p.position.z=w.z+Math.cos(w.t*.8)*.8;p.rotation.y=w.t;}r.render(sc,cam);}
  let raf=0;function loop(t){render(t);raf=requestAnimationFrame(loop);}
  return {site:(...a)=>{clear();site(...a);},resto:(...a)=>{clear();resto(...a);},start(){cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);},stop(){cancelAnimationFrame(raf);},shot(){render(0);return canvas.toDataURL('image/png');},setView(a,e,d){az=a;el=e;dist=d;},onPick(f){onPick=f;}};
-            }
+}
