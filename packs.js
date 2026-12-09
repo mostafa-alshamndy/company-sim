@@ -1,8 +1,11 @@
 // Sector packs: all sector-specific data lives here. The engine never mentions a sector.
+// Wages/rents come from PRICES.wages / PRICES.rent (sourced, dated; est=true means still an estimate).
+import PRICES from './prices.json' with {type:'json'};
+const W=PRICES.wages, R=PRICES.rent;
 export const SECTORS = {
 contracting: {
   id:'contracting', name:'مقاولات وإنشاءات', icon:'🏗️', capital:[500000,1000000,2000000],
-  roles:{ engineer:{name:'مهندس موقع',wage:3500,skill:3}, foreman:{name:'مقاول باطن / ملاحظ',wage:2800,skill:2}, worker:{name:'عامل',wage:1100,skill:1}, accountant:{name:'محاسب',wage:2500,skill:0}, driver:{name:'سائق / ونش',wage:1800,skill:1} },
+  roles:{ engineer:{name:'مهندس موقع',wage:W.engineer.monthly,skill:3}, foreman:{name:'مقاول باطن / ملاحظ',wage:W.foreman.monthly,skill:2}, worker:{name:'عامل',wage:W.worker.monthly,skill:1}, accountant:{name:'محاسب',wage:W.accountant.monthly,skill:0}, driver:{name:'سائق / ونش',wage:W.driver.monthly,skill:1} },
   startStaff:{engineer:1,foreman:1,worker:3,accountant:0,driver:0},
   materials:['steel','cement','bricks','sand','finish'],
   needRoles:['engineer','foreman','worker'],
@@ -13,11 +16,11 @@ contracting: {
    {id:'building',name:'عمارة سكنية',size:2.5,stages:[['تجهيز الأرض',3,{sand:40}],['الأساسات',4,{steel:20,cement:70,sand:120}],['الأدوار',9,{steel:45,cement:140,sand:200}],['المباني',6,{bricks:70,cement:40,sand:90}],['التشطيبات',8,{finish:170,cement:30}],['الواجهات',3,{finish:60}],['التسليم',1,{}]],baseCost:7500000,minRep:25}
   ],
   clients:['م. أحمد سليمان','شركة النيل للتطوير','الحاج رمضان','أ. هالة منصور','مستثمر خليجي'],
-  scene:'site', terms:{advance:0.15,retention:0.05}, overhead:4000, levelNames:['شركة ناشئة','مقاول معروف','مقاول كبير','مجموعة إنشائية']
+  scene:'site', terms:{advance:0.15,retention:0.05}, overhead:R.contracting_office.monthly, levelNames:['شركة ناشئة','مقاول معروف','مقاول كبير','مجموعة إنشائية']
 },
 restaurants: {
-  id:'restaurants', name:'مطاعم وكافيهات', icon:'🍽️', capital:[300000,600000,1200000],
-  roles:{ chef:{name:'شيف',wage:4000,skill:3}, cook:{name:'طباخ',wage:2200,skill:2}, waiter:{name:'ويتر',wage:1500,skill:1}, cashier:{name:'كاشير / محاسب',wage:2000,skill:0}, cleaner:{name:'عامل نظافة',wage:1200,skill:0} },
+  id:'restaurants', name:'مطاعم وكافيهات', icon:'🍽️', capital:[400000,800000,1500000],
+  roles:{ chef:{name:'شيف',wage:W.chef.monthly,skill:3}, cook:{name:'طباخ',wage:W.cook.monthly,skill:2}, waiter:{name:'ويتر',wage:W.waiter.monthly,skill:1}, cashier:{name:'كاشير / محاسب',wage:W.cashier.monthly,skill:0}, cleaner:{name:'عامل نظافة',wage:W.cleaner.monthly,skill:0} },
   startStaff:{chef:1,cook:1,waiter:2,cashier:1,cleaner:0},
   materials:['meat','chicken','veg','dry','pack'],
   needRoles:['chef','cook','waiter'],
@@ -28,6 +31,6 @@ restaurants: {
    {id:'corp',name:'عقد وجبات شركة (شهري)',size:1.2,stages:[['تجهيز الاتفاق',1,{pack:100}],['التشغيل أسبوع 1',1,{chicken:70,dry:60,veg:50,pack:200}],['التشغيل أسبوع 2',1,{chicken:70,dry:60,veg:50,pack:200}],['التشغيل أسبوع 3',1,{chicken:70,dry:60,veg:50,pack:200}],['التسليم والتحصيل',1,{}]],baseCost:140000,minRep:10}
   ],
   clients:['شركة الدلتا','أ. منى فؤاد','عائلة الجوهري','بنك القاهرة','نادي الشروق'],
-  scene:'restaurant', terms:{advance:0.4,retention:0}, overhead:4500, levelNames:['مطعم جديد','مطعم معروف','علامة محلية','سلسلة مطاعم'],
-  walkin:{seats:24,avgCheck:160,turns:1.8,matPerCover:{chicken:0.12,meat:0.08,veg:0.15,dry:0.1,pack:1}}
+  scene:'restaurant', terms:{advance:0.4,retention:0}, overhead:R.restaurant_place.monthly, levelNames:['مطعم جديد','مطعم معروف','علامة محلية','سلسلة مطاعم'],
+  walkin:{seats:24,avgCheck:220,turns:1.8,matPerCover:{chicken:0.12,meat:0.08,veg:0.15,dry:0.1,pack:1}}
 }};
