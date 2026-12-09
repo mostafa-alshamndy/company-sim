@@ -169,15 +169,63 @@ export function allocCrew(s,cap){
   const still=[];for(const i of open){const give=Math.min(needs[i]-alloc[i],rem*(needs[i]-alloc[i])/sum);alloc[i]+=give;if(alloc[i]<needs[i]-1e-9)still.push(i);}
   used=alloc.reduce((a,b)=>a+b,0);open=still;}
  return alloc;}
+// ===== Phase 2-A: WBS — each stage splits into work packages with deps; crew splits across ready packages =====
+// Pacing is conserved: at full crew a stage takes exactly st[1] weeks, same as the legacy single bar.
+// Focus (player-set) shifts crew share between fronts; research speed multiplies progress as before.
+function wbsPkgs(w){
+ if(w<=2)return [{n:'التنفيذ',share:1,deps:[]}];
+ if(w<=4)return [{n:'التجهيز والإعداد',share:0.25,deps:[]},{n:'التنفيذ الرئيسي',share:0.45,deps:[0]},{n:'الإكمال',share:0.3,deps:[1]}];
+ if(w<=7)return [{n:'التجهيز والإعداد',share:0.2,deps:[]},{n:'التنفيذ (أ)',share:0.3,deps:[0]},{n:'التنفيذ (ب)',share:0.3,deps:[0]},{n:'الإكمال والمراجعة',share:0.2,deps:[1,2]}];
+ return [{n:'التجهيز والإعداد',share:0.15,deps:[]},{n:'التنفيذ (أ)',share:0.25,deps:[0]},{n:'التنفيذ (ب)',share:0.25,deps:[0]},{n:'التنفيذ (ج)',share:0.2,deps:[1,2]},{n:'الإكمال والمراجعة',share:0.15,deps:[3]}];}
+export function wbsInit(s,p){const t=typeOf(s,p.type);
+ p.wbs=[];for(let si=0;si<t.stages.length;si++){const tpl=wbsPkgs(t.stages[si][1]);
+  tpl.forEach((x,li)=>{p.wbs.push({id:p.wbs.length+1,stage:si,li,name:x.n,share:x.share,deps:x.deps,acc:0,done:false});});}
+ for(const x of p.wbs)if(x.stage<p.stage){x.acc=x.share*t.stages[x.stage][1];x.done=true;}
+ let rem=Math.max(0,p.acc||0);
+ for(const x of p.wbs.filter(y=>y.stage===p.stage)){const tot=x.share*t.stages[p.stage][1];const a=Math.min(tot,rem);x.acc=a;rem-=a;if(x.acc>=tot-1e-9)x.done=true;}
+ return p.wbs;}
+export const wbsStage=(s,p,si)=>{if(!p.wbs)wbsInit(s,p);return p.wbs.filter(x=>x.stage===si);};
+export function setWbsFocus(s,pid,pkgId){const p=s.projects.find(x=>x.id===pid);if(!p)return 'المشروع مش موجود';
+ if(!p.wbs)wbsInit(s,p);const pk=p.wbs.find(x=>x.id===pkgId);if(!pk||pk.done)return 'الحزمة غير موجودة أو خلصت';
+ p.focus=(p.focus===pkgId)?null:pkgId;return null;}
 function projectProgress(s,p,capLeft){
  if(p.hold>0){p.hold--;p.stuck='حدث موقع';p.wait=true;return {used:0,eff:0};}
- const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;const speed=Math.min(1,capLeft/need);
- // materials limit
- let matF=1;const wkNeed={};for(const m in st[2]){wkNeed[m]=st[2][m]/st[1];if(wkNeed[m]>0)matF=Math.min(matF,s.inv[m]/wkNeed[m]);}
- const eff=Math.min(speed,matF,1);const used=Math.min(capLeft,need*speed);
- for(const m in wkNeed)s.inv[m]=Math.max(0,s.inv[m]-wkNeed[m]*eff);
- const old0=p.acc;p.acc+=eff*(p.quality||1)*resSpeed(s);gateClamp(s,p,st,old0);p.stuck=(eff<0.5)?(matF<speed?'خامات':'عمالة'):null;p.wait=(eff<0.5);
- return {used:capLeft>0?Math.min(capLeft,need):0,eff};}
+ const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;
+ if(!p.wbs)wbsInit(s,p);
+ const cur=p.wbs.filter(x=>x.stage===p.stage);
+ const ready=cur.filter(x=>!x.done&&x.deps.every(d=>cur[d].done));
+ const old0=p.acc;
+ if(!ready.length){ // all packages of the stage done (or corrupt deps): close the stage out
+  p.acc=st[1];p.stuck=null;p.wait=false;gateClamp(s,p,st,old0);return {used:0,eff:0};}
+ // legacy pacing contract: stage progress caps at 1 week-unit/week (quality/research scale it); crew splits across ready packages by weight (focus 1.25x), unused share redistributes so parallel packages never strand crew.
+ const q=(p.quality||1)*resSpeed(s);
+ const perUnit={};for(const m in st[2])perUnit[m]=st[2][m]/st[1];
+ let remaining=Math.max(0,Math.min(1,capLeft/Math.max(need,1e-9))),effSum=0,matShort=false,crewShort=capLeft<need*0.999;
+ for(let guard=0;guard<12&&remaining>1e-9;guard++){
+  const readyNow=cur.filter(x=>!x.done&&x.deps.every(d=>cur[d].done)); // re-evaluated each pass: packages completed mid-week unlock their dependents
+  if(!readyNow.length)break;
+  const wsum=readyNow.reduce((a,x)=>a+(p.focus===x.id?1.25:1),0);let used=0;
+  for(const x of readyNow){const tot=x.share*st[1];const remW=Math.max(0,tot-x.acc);
+   let effX=Math.min(remaining*(p.focus===x.id?1.25:1)/wsum,remW/Math.max(q,1e-9));
+   if(effX<=1e-12)continue;
+   let matF=1;for(const m in perUnit){const dm=perUnit[m]*effX;if(dm>0)matF=Math.min(matF,s.inv[m]/dm);}
+   if(matF<0.999)matShort=true;
+   effX*=Math.min(1,matF);
+   for(const m in perUnit)s.inv[m]=Math.max(0,s.inv[m]-perUnit[m]*effX);
+   x.acc+=effX*q;if(x.acc>=tot-1e-9){x.acc=tot;x.done=true;}
+   used+=effX;}
+  remaining-=used;effSum+=used;if(used<=1e-12)break;}
+ p.acc=cur.reduce((a,x)=>a+x.acc,0);
+ const effLegacy=Math.min(1,capLeft/Math.max(need,1e-9));
+ gateClamp(s,p,st,old0);
+ // gateClamp works on stage-level acc (carry/late-approval penalties); write the delta back into packages
+ {const sum2=cur.reduce((a,x)=>a+x.acc,0);const delta=p.acc-sum2;
+  if(delta<-1e-9){let rm=-delta;for(const x of [...cur].reverse()){if(rm<=1e-12)break;if(x.acc>0){const r=Math.min(x.acc,rm);x.acc-=r;rm-=r;const tot=x.share*st[1];if(x.done&&x.acc<tot-1e-9)x.done=false;}}}
+  else if(delta>1e-9){let add=delta;for(const x of cur){if(add<=1e-12)break;if(x.done)continue;const tot=x.share*st[1];const room=Math.max(0,tot-x.acc);const a=Math.min(room,add);x.acc+=a;add-=a;if(x.acc>=tot-1e-9){x.acc=tot;x.done=true;}}}}
+ p.stuck=(effSum<effLegacy*0.5&&capLeft>1e-9)?(matShort?'خامات':'عمالة'):(capLeft<=1e-9&&need>0?'عمالة':null);
+ if(capLeft>1e-9&&effSum<1e-9&&!matShort&&crewShort)p.stuck='عمالة';
+ p.wait=!!p.stuck;
+ return {used:capLeft>0?Math.min(capLeft,need):0,eff:effSum};}
 export const EVENTS={
  price:{sectors:null,tip:'نصيحة المستشار: لو عندك كاش، الشراء الآن قبل الزيادة يوفر 12% من تكلفة الخامة للأسابيع القادمة، وهو القرار الأفضل غالبًا.',make:s=>{const m=pick(s,pack(s).materials);return {t:'ارتفاع مفاجئ',x:'سعر '+PRICES.items[m].label+' زاد 12%. تشتري دلوقتي بالسعر القديم؟',m,o:['اشتري بكمية آمنة (4 أسابيع)','استنى']};},
   apply:(s,e,i)=>{const m=e.m;const old=itemPrice(s,m);s.market.idx[m]*=1.12;if(i===0){const q=Math.max(1,Math.ceil(needPerWeek(s,m)*4));const c=old*q;if(c<=s.cash){s.cash-=c;s.inv[m]+=q;s.dir.hoard++;return 'اشتريت '+q+' بالسعر القديم.';}return 'الكاش مش كفاية للشراء.';}return 'السعر زاد وانت استنيت.';}},
@@ -203,8 +251,8 @@ export const EVENTS={
   apply:(s,e,i)=>{if(i===0){if(s.cash<e.c){s.equipDown=2;return 'الكاش مش كفاية للإصلاح الفوري — الطاقة هتقل أسبوعين.';}s.cash-=e.c;return 'اتصلحت فورًا ('+fmt(e.c)+').';}s.equipDown=2;return 'الطاقة أقل 15% لمدة أسبوعين لحد ما المعدة تتصلح.';}},
  consult:{w:0.5,sectors:['contracting'],when:s=>s.projects.some(p=>p.acc>0.5),tip:'نصيحة المستشار: إعادة التنفيذ بتضيع شغل بس بترفع السمعة (+1) وبتحمي سجل الجودة؛ التسوية أسرع وبتكلف كاش. لو المشروع قريب من ميعاد التسليم، التسوية غالبًا أرخص من غرامة التأخير.',make:s=>{const ps=s.projects.filter(p=>p.acc>0.5);const p=pick(s,ps);const t=typeOf(s,p.type);const c=Math.max(5000,Math.round(p.price*0.015/1000)*1000);return {t:'رفض استشاري',x:'الاستشاري رفض جزء من "'+t.stages[p.stage][0]+'" في '+t.name+' ('+p.client+') بسبب ملاحظات جودة. إعادة التنفيذ هتضيع نص تقدم المرحلة الحالية، أو تسوية وتسريع اعتماد بـ'+fmt(c)+'.',pid:p.id,c,o:['إعادة تنفيذ (نص تقدم المرحلة)','تسوية واعتماد ('+fmt(c)+')']};},
   apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص.';
-   if(i===0){p.acc=(p.acc||0)*0.5;s.rep=clamp(s.rep+1,0,100);return 'أعدت التنفيذ بشكل سليم — السمعة +1، وتقدم المرحلة نزل للنص.';}
-   if(s.cash<e.c){p.acc=(p.acc||0)*0.5;return 'الكاش مش كفاية للتسوية — اضطررت لإعادة التنفيذ.';}
+   if(i===0){if(p.wbs)for(const x of p.wbs){if(x.stage===p.stage&&!x.done){x.acc*=0.5;}}p.acc=(p.acc||0)*0.5;s.rep=clamp(s.rep+1,0,100);return 'أعدت التنفيذ بشكل سليم — السمعة +1، وتقدم المرحلة نزل للنص.';}
+   if(s.cash<e.c){if(p.wbs)for(const x of p.wbs){if(x.stage===p.stage&&!x.done){x.acc*=0.5;}}p.acc=(p.acc||0)*0.5;return 'الكاش مش كفاية للتسوية — اضطررت لإعادة التنفيذ.';}
    s.cash-=e.c;return 'اتفقت مع الاستشاري ('+fmt(e.c)+') والبند اتقبل.';}},
  subcon:{w:0.5,sectors:['contracting'],when:s=>s.projects.length>0,tip:'نصيحة المستشار: وقف أسبوعين غالي لو في ميعاد تسليم قريب أو مستخلص مستني؛ بدل التسريع بيرجع مقاول الباطن للجدول فورًا. قارن البدل بتكلفة أسبوعين أجور وغرامة محتملة.',make:s=>{const p=pick(s,s.projects);const c=Math.max(5000,Math.round(p.price*0.02/1000)*1000);return {t:'مقاول باطن متأخر',x:'مقاول الباطن بتاع الأعمال المتخصصة في '+typeOf(s,p.type).name+' ('+p.client+') متأخر عن الجدول. بدل تسريع '+fmt(c)+' ولا المشروع يقف أسبوعين؟',pid:p.id,c,o:['بدل تسريع ('+fmt(c)+')','استنى (وقف أسبوعين)']};},
   apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص.';
