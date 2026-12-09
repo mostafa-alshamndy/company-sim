@@ -21,7 +21,7 @@ const actions={
  found(){wiz.name=$('#cname').value.trim()||'شركتي';S=E.newGame({sector:wiz.sector,name:wiz.name,capitalIdx:wiz.cap,staff:wiz.staff});tab='home';save();draw();toast('تم تأسيس '+S.name);},
  tab(t){tab=t;sel=null;draw();},
  res(id){const e=E.buyResearch(S,id);toast(e||'✅ اكتمل البحث: '+E.RES_B[id].name+' مستوى '+E.resLvl(S,id));save();draw();},
- next(){if(S.event)return toast('في حدث محتاج قرارك الأول');E.advance(S);if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}const R=S.weekRep;if(R&&R.cele&&S.cele&&S.cele[0])toast('🎉 '+S.cele[0].name+': اتحصّل '+fmt(S.cele[0].amt));else if(R&&R.rev>0)toast('💰 اتحصّل هذا الأسبوع: '+fmt(R.rev));save();draw();},
+ next(){if(S.event)return toast('في حدث محتاج قرارك الأول');E.advance(S);if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}const R=S.weekRep;if(R&&R.cele&&S.cele&&S.cele[0])toast('🎉 '+S.cele[0].name+': اتحصّل '+fmt(S.cele[0].amt));else if(R&&R.rev>0)toast('💰 اتحصّل هذا الأسبوع: '+fmt(R.rev));save();draw();groqTopup();},
  urgent(pid){const e=E.urgentInvoice(S,pid);toast(e||'اتقدم مستخلص عاجل، يُصرف الأسبوع الجاي');save();draw();},
  loan(){toast(E.takeLoan(S)||'تم القرض');save();draw();},repay(){toast(E.repayLoan(S)||'تم السداد');save();draw();},
  awayok(){S.away=null;save();draw();},celeok(){S.cele=[];save();draw();},
@@ -65,6 +65,30 @@ const actions={
   try{await UP.downloadAndInstall(upd.info,(ph,d)=>{upd.phase=ph;upd.msg=UP.phaseMsg(ph,d);draw();});}
   catch(e){upd.phase='error';upd.msg='فشل التحديث: '+((e&&e.message)||e);}draw();}
 };
+// Groq live scenario top-up (optional, free tier, user-supplied key stored only on this device).
+// The AI writes flavor text ONLY — mechanics, amounts and effects always come from the deterministic engine.
+async function groqTopup(force){try{
+ const key=localStorage.getItem('groqKey');if(!key)return;
+ const last=+localStorage.getItem('groqLast')||0;if(!force&&Date.now()-last<3600000)return;
+ const ids=Object.keys(E.SCN_OPTS).filter(id=>{const ev=E.EVENTS[id];return ev&&(!ev.sectors||ev.sectors.includes(S.sector))&&(!ev.when||ev.when(S)||id==='poach');});
+ if(!ids.length)return;
+ let neediest=null,min=1e9;for(const id of ids){const r=E.scnRemaining(S,id);if(r<min){min=r;neediest=id;}}
+ if(!force&&min>=2)return; // decks still healthy
+ localStorage.setItem('groqLast',String(Date.now()));
+ const n=E.SCN_OPTS[neediest];
+ const prompt='أنت كاتب سيناريوهات للعبة محاكاة شركة مقاولات/مطاعم مصرية. اكتب 3 صياغات مختلفة وجديدة تمامًا لموقف من نوع "'+neediest+'" بالعامية المصرية الواقعية (أسلوب مهني واقعي مش مكرر). '+
+  'أعِد JSON فقط بالشكل: {"variants":[{"t":"عنوان قصير","x":"نص الموقف","tip":"نصيحة المستشار تبدأ بـ نصيحة المستشار:","o":["...","..."'+(n===3?',"...}':'')+']}]} — '+
+  'عدد الاختيارات لازم يكون بالظبط '+n+' وبنفس ترتيب المعنى (الأول = الدفع أو القبول المكلف، الأخير = البديل المجاني أو الرفض). '+
+  'مسموح تستخدم المتغيرات دي بين أقواس معقوفة: {company} {project} {client} {amount} {fine} {name} {role} {skill} {wage} {mat} {comp} {stage} — ممنوع أي متغير تاني أو روابط أو إيموجي زيادة. كل نص أقل من 400 حرف.';
+ const resp=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+  body:JSON.stringify({model:'llama-3.3-70b-versatile',temperature:0.9,max_tokens:1800,response_format:{type:'json_object'},messages:[{role:'user',content:prompt}]})});
+ if(!resp.ok){if(resp.status===401){localStorage.setItem('groqBad','1');}return;}
+ const data=await resp.json();const txt=data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;
+ const parsed=JSON.parse(txt);const vs=(parsed&&parsed.variants)||[];
+ S.scnCustom=S.scnCustom||{};let added=0;
+ for(const v of vs){if(E.validateScn(neediest,v)){(S.scnCustom[neediest]=S.scnCustom[neediest]||[]).push(v);added++;}}
+ if(added){save();toast('✨ الذكاء الاصطناعي ضاف '+added+' سيناريوهات جديدة للعبة');}
+}catch(e){/* offline or bad response: local bank keeps covering silently */}}
 window.A=(k,...a)=>actions[k](...a);
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600);}
 function wizard(){const P=SECTORS[wiz.sector];const st=wiz.staff||{...P.startStaff};let wage=0,n=0;for(const r in P.roles){wage+=(st[r]||0)*P.roles[r].wage/4.33;n+=st[r]||0;}
@@ -187,7 +211,9 @@ function ai(){const pr=E.priorities(S),d=E.weekDigest(S),r=E.roi(S).slice(0,8);
  <p>التركيز المقترح: ${d.focus.icon} ${esc(d.focus.text)}</p>`:'<p class=mut>قدّم أسبوعاً عشان يبدأ الملخص.</p>'}</div>
  <div class=card><h3>💹 الاستثمارات المقترحة</h3><p class=mut>الاسترداد = التكلفة ÷ العائد الأسبوعي المتوقع من أرقام شركتك الحالية.</p>${r.map(x=>`<div class=line><span>${esc(x.name)}<br><small class=mut>${esc(x.note)}</small></span><b>${x.payback?x.payback+' أسبوع':(x.kind==='res'?'نقاط بحث':'—')}</b></div>`).join('')||'<p class=mut>لا اقتراحات حالياً.</p>'}</div>
  <div class=card><h3>مدير الذكاء الاصطناعي</h3>${E.directorNote(S).map(n=>`<p>• ${esc(n)}</p>`).join('')}<small>عروض بسعر منخفض: ${S.dir.low} · قرارات: ${S.dir.decisions} · تأخيرات: ${S.dir.late}</small></div>
- <div class=card><h3>المستشار</h3>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div>`;}
+ <div class=card><h3>المستشار</h3>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div>
+ <div class=card><h3>✨ سيناريوهات الذكاء الاصطناعي</h3><p class=mut>اللعبة فيها بنك سيناريوهات ضخم بيتجدد بالتناوب من غير تكرار. لو عايز سيناريوهات جديدة بتتولّد لايف (مجانًا عبر Groq): اعمل حساب مجاني على console.groq.com ← API Keys ← انسخ المفتاح وحطه هنا. المفتاح بيتخزن على جهازك بس، والذكاء الاصطناعي بيكتب نصوص المواقف فقط — الأرقام والميكانيكا دايمًا من المحرك المحلي.</p>
+ ${localStorage.getItem('groqKey')?`<div class=line><span class=ok>✅ التوليد اللايف شغال${localStorage.getItem('groqBad')?' <b class=neg>(المفتاح مترفوض — جدده)</b>':''}</span><span><button onclick="A('groqNow')">ولّد دلوقتي</button> <button onclick="A('groqKeyDel')">امسح المفتاح</button></span></div>`:`<div class=row><input id=groqKey type=password dir=ltr placeholder="gsk_..." autocomplete=off><button onclick="A('groqKeySave')">احفظ المفتاح</button></div>`}</div>`;}
 function rep(){return `<div class=card><h3>السجل</h3>${S.log.slice(0,25).map(l=>`<p>• ${esc(l)}</p>`).join('')||'<p class=mut>لسه</p>'}</div><button class=big onclick="A('restart')">ابدأ شركة جديدة</button>`;}
 function res(){const R=E.resOf(S);return `<div class=card><h3>🔬 البحث والتطوير</h3><div class=line><span>نقاط البحث المتاحة</span><b>${R.pts}</b></div><p class=mut>بتكسب نقاط بحث مع كل تسليم مشروع (على قد حجمه) ومع كل ترقية لمستوى الشركة. اصرفها على تحسينات دائمة لشركتك.</p></div>`+Object.entries(E.RES_B).map(([id,B])=>{const lvl=E.resLvl(S,id);const cost=lvl<E.RES_MAX?E.RES_COST[lvl]:null;
  return `<div class=card><div class=line><span>${B.icon} <b>${B.name}</b></span><b style="color:#f59e0b">${'●'.repeat(lvl)}${'○'.repeat(E.RES_MAX-lvl)}</b></div><p class=mut>${B.desc}</p>${cost?`<button class=big onclick="A('res','${id}')" ${R.pts<cost?'disabled':''}>بحث مستوى ${lvl+1} — ${cost} نقاط</button>`:'<p class=ok>اكتمل البحث ✅</p>'}</div>`;}).join('');}
