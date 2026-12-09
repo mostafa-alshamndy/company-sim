@@ -25,18 +25,18 @@ export function newGame({sector,name,capitalIdx=1,staff,seed=Date.now()%100000})
 export const pack=s=>SECTORS[s.sector];
 export const startupCost=s=>0;
 export const itemPrice=(s,m)=>Math.round(PRICES.items[m].price*(s.market.idx[m]||1));
-export const wageWeek=s=>{const P=pack(s);let t=0;for(const r in s.staff)t+=s.staff[r]*P.roles[r].wage/4.33;for(const e of s.equip)t+=P.equipment.find(x=>x.id===e).upkeep/4.33;return t+P.overhead;};
+export const wageWeek=s=>{const P=pack(s);let t=0;for(const r in s.staff)t+=s.staff[r]*P.roles[r].wage/4.33;for(const e of s.equip)t+=P.equipment.find(x=>x.id===e).upkeep/4.33;return t+P.overhead/4.33;};
 export function capacity(s){const P=pack(s);let c=0;for(const r of P.needRoles)c+=s.staff[r]*P.roles[r].skill;const b=s.equip.reduce((a,e)=>a+P.equipment.find(x=>x.id===e).boost,0);return c*(1+b);}
 const NOM=8;
 export function fairCost(s,t){ // cost at current prices incl labour estimate
  const P=pack(s);let mats=0;for(const st of t.stages)for(const m in st[2])mats+=st[2][m]*itemPrice(s,m);
- const wk=t.stages.reduce((a,x)=>a+x[1],0);return mats+wk*(wageWeek(s)*0.5*Math.min(1.5,t.size+0.3))+0;}
+ const wk=t.stages.reduce((a,x)=>a+x[1],0);return mats+wk*(wageWeek(s)*0.7*Math.min(1.5,t.size+0.3))+0;}
 export function level(s){return s.rep>=70?3:s.rep>=40?2:s.rep>=20?1:0;}
 export function spawnOffers(s){
  const P=pack(s);const ph=PHASES[s.market.phase];const n=clamp(Math.round((1+rnd(s)*2)*ph.demand),0,4);
  for(let i=0;i<n&&s.offers.length<6;i++){const t=pick(s,P.contractTypes.filter(x=>x.minRep<=s.rep+10));
   const fc=fairCost(s,t);const client=pick(s,P.clients);
-  s.offers.push({id:s.nid++,type:t.id,client,budget:Math.round(fc*(1.15+rnd(s)*0.4)/1000)*1000,fair:Math.round(fc/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
+  s.offers.push({id:s.nid++,type:t.id,client,budget:Math.round(fc*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
 }
 export const typeOf=(s,id)=>pack(s).contractTypes.find(t=>t.id===id);
 export function bid(s,offerId,price){const o=s.offers.find(x=>x.id===offerId);if(!o)return 'العرض مش موجود';
