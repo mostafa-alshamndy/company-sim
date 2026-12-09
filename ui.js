@@ -36,6 +36,14 @@ const actions={
  selel(k){selEl=k;draw();},
  tutok(){S.tut=1;save();draw();},
  restart(){if(confirm('تبدأ شركة جديدة؟ بيانات الشركة الحالية هتتمسح.')){localStorage.removeItem(KEY);S=null;draw();}},
+ exportSave(){if(!S)return toast('لا يوجد تقدم محفوظ');save();
+  try{const blob=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='company-sim-save-week-'+S.week+'.json';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('اتنزّل ملف الحفظ، خليه في مكان آمن');}catch(e){toast('تعذر تنزيل الملف');}},
+ async importSave(){const inp=$('#impfile');const f=inp&&inp.files&&inp.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());
+  if(!d||typeof d!=='object'||typeof d.week!=='number'||typeof d.cash!=='number'||typeof d.name!=='string'||!d.sector||!SECTORS[d.sector]||!Array.isArray(d.projects)||!d.bids||typeof d.bids!=='object'){toast('ملف الحفظ غير صالح');inp.value='';return;}
+  S=d;save();inp.value='';sel=null;tab='home';draw();toast('تم استرجاع التقدم: '+S.name+' · الأسبوع '+S.week);}catch(e){toast('تعذر قراءة الملف');}},
  async upd(){upd={phase:'checking',msg:UP.phaseMsg('checking'),info:null};draw();
   try{const info=await UP.checkForUpdate((ph,d)=>{upd.phase=ph;upd.msg=UP.phaseMsg(ph,d);draw();});upd.info=info;if(!info){upd.phase='uptodate';upd.msg=UP.phaseMsg('uptodate');}}
   catch(e){upd.phase='error';upd.msg='تعذر الفحص: '+((e&&e.message)||e);}draw();},
@@ -65,6 +73,7 @@ ${(()=>{const L=E.liquidity(S);if(!L.low&&!(S.loan&&S.loan.bal>0))return '';retu
  <div class=card><h3>المستشار</h3>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div>
  ${R?`<div class=card><h3>آخر أسبوع (${R.week})</h3>${R.notes.map(n=>`<p>• ${esc(n)}</p>`).join('')}</div>`:''}
  ${UP.isNativeApp()?`<div class=card><h3>🔄 تحديث التطبيق</h3><p class="${upd.phase==='error'?'neg':'mut'}">${esc(upd.msg||'اتأكد إنك على آخر نسخة بضغطة واحدة. تقدمك محفوظ بعد أي تحديث.')}</p>${upd.phase==='available'?'<button class=big onclick="A(\'updGo\')">⬇️ حمّل وثبّت النسخة الجديدة</button>':`<button onclick="A('upd')">🔍 فحص التحديثات</button>`}</div>`:''}
+ <div class=card><h3>💾 حفظ واسترجاع التقدم</h3><p class=mut>نزّل نسخة من تقدمك كملف على موبايلك، واسترجعه في أي وقت أو على جهاز تاني.</p><div class=row><button onclick="A('exportSave')">⬇️ تنزيل ملف الحفظ</button><button onclick="document.getElementById('impfile').click()">⬆️ استرجاع من ملف</button></div><input type=file id=impfile accept="application/json,.json" style="display:none" onchange="A('importSave')"></div>
  <button class=big onclick="A('next')">⏭ قدّم أسبوع</button>`;}
 function offers(){const P=E.pack(S);return `<div class=card><h3>عقود وطلبات متاحة</h3><p class=mut>أقصى مشاريع متزامنة في مستواك: ${3+E.level(S)} · شغال/متقدم لها الآن: ${S.projects.length+Object.keys(S.bids).length}</p><p class=mut>اكتب سعرك. التكلفة التقديرية محسوبة بأسعار السوق الحالية وتشمل أجور الطاقم طوال مدة التنفيذ. الهامش المقترح 15-30% يغطي المخاطر والتمويل؛ في الركود المنافسون بيخفضوا أسعارهم وفي الانتعاش بيزيدوها.</p></div>`+(S.offers.map(o=>{const t=E.typeOf(S,o.type);const b=S.bids[o.id];return `<div class=card><b>${t.name}</b> <small>${esc(o.client)}</small><div class=line><span>ميزانية العميل</span><b>${fmt(o.budget)}</b></div><div class=line><span>التكلفة التقديرية</span><b>${fmt(o.fair)}</b></div><div class=line><span>مواد / أجور ومصاريف</span><small>${fmt(E.fairBreakdown(S,t).mats)} / ${fmt(E.fairBreakdown(S,t).labor)}</small></div><div class=line><span>السعر المقترح (هامش 15-30%)</span><b>${fmt(Math.round(o.fair*1.15/1000)*1000)} - ${fmt(Math.round(o.fair*1.3/1000)*1000)}</b></div><div class=line><span>المدة المطلوبة</span><b>${o.deadline} أسبوع</b></div><div class=line><span>مراحل</span><small>${t.stages.map(s=>s[0]).join(' ← ')}</small></div>${b?`<p class=ok>عرضك: ${fmt(b)}</p>`:''}<div class=row><input id="b${o.id}" inputmode=numeric value="${b||Math.round(o.fair*1.12/1000)*1000}"><button onclick="A('bid',${o.id})">قدّم</button></div></div>`;}).join('')||'<div class=card><p class=mut>مفيش عروض دلوقتي. قدّم أسبوع.</p></div>');}
 let selEl=null;
