@@ -118,7 +118,7 @@ export function advance(s){
  // pay due claims (active projects and retention of delivered ones); clients sometimes pay late
  for(const p of [...s.projects,...s.done]){for(const c of (p.claims||[])){if(c.paid||c.due>s.week)continue;
   if(!c.delayed&&rnd(s)<(P.terms.lateP||0)){c.due+=1+Math.floor(rnd(s)*2);c.delayed=true;R.notes.push(p.client+' أجّل صرف مستخلص '+c.name+' ('+fmt(c.amt)+') لأسبوع '+c.due+'. المقاول بيموّل الفجوة.');continue;}
-  c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;R.rev+=c.amt;(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});
+  c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;R.rev+=c.amt;celebrate(s,p,c,R);(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});
   R.notes.push('مستخلص '+c.name+' ('+p.client+'): اتحصّل '+fmt(c.amt)+' بعد اعتماد الاستشاري.');}}
  // walk-in
  if(P.walkin){const w=P.walkin;const staffCap=capacity(s);const need=NOM*0.6;const svc=clamp(staffCap/need,0.2,1.2);
@@ -194,3 +194,53 @@ export function takeLoan(s){if(s.loan&&s.loan.bal>0)return 'عندك قرض قا
 export function repayLoan(s){if(!s.loan||s.loan.bal<=0)return 'مفيش قرض.';const pay=Math.min(s.loan.bal,Math.max(0,Math.round(s.cash-wageWeek(s)*2)));if(pay<=0)return 'الكاش مش كفاية للسداد مع إبقاء احتياطي أسبوعين.';
  s.cash-=pay;s.loan.bal-=pay;s.log.unshift('سددت '+fmt(pay)+' من القرض');return null;}
 export function liquidity(s){const w=wageWeek(s);const runway=w>0?s.cash/w:99;return {runway,rc:receivables(s),low:runway<3};}
+
+// ---- milestone rewards ----
+export function celebrate(s,p,c,R){s.ms=(s.ms||0)+1;const reg=!c.urgent&&c.name!=='الإفراج عن المحتجز';if(reg)s.rep=Math.min(100,s.rep+0.4);
+ (s.cele=s.cele||[]).unshift({week:s.week,name:c.name,amt:c.amt,client:p.client,rep:reg?0.4:0,type:typeOf(s,p.type).name});if(s.cele.length>8)s.cele.pop();if(R)R.cele=(R.cele||0)+1;}
+export const badges=s=>{const n=s.ms||0,d=s.done.length;return [[1,'🥉 أول مستخلص'],[5,'🥈 5 مستخلصات'],[15,'🥇 15 مستخلص'],[30,'🏆 30 مستخلص']].filter(b=>n>=b[0]).map(b=>b[1]).concat([[1,'🏁 أول تسليم'],[5,'🏅 5 تسليمات']].filter(b=>d>=b[0]).map(b=>b[1]));};
+// ---- offline progress (safe design) ----
+// 1 real hour = 1 game week, max 7 weeks. Only funded, staffed work with stock already owned advances.
+// No tenders, events, market moves, buying, hiring, loans, taxes or late-penalties; cash never goes below zero.
+export const OFFLINE_MAX=7;
+export function catchUp(s,now){
+ if(!s||s.over)return null;if(!s.lastSeen){s.lastSeen=now;return null;}
+ let weeks=Math.min(OFFLINE_MAX,Math.floor((now-s.lastSeen)/3600000));if(weeks<1){return null;}
+ const P=pack(s);const A={weeks:0,paid:0,wages:0,done:[],stages:[],milestones:[],walk:0,startCash:Math.round(s.cash),stop:null,from:s.week};
+ s.offlineMode=true;
+ for(let i=0;i<weeks;i++){
+  if(s.event){A.stop='في قرار منتظر منك (حدث) — الشغل وقف لحد ما تقرر.';break;}
+  const wg=wageWeek(s);if(s.cash<wg*1.5){A.stop='الكاش مش كفاية لأجور أسبوع إضافي بأمان. وقفت عشان متدخلش في أزمة.';break;}
+  const taxDue=(s.week%13===0)?Math.max(2000,Math.round((s.taxAcc||0)*0.02)):0;
+  if(taxDue&&s.cash<taxDue+wg*2.5){A.stop='ضرايب وتأمينات ربع سنوية ('+fmt(taxDue)+') والكاش مش مغطيها بأمان — محتاجة قرارك.';break;}
+  const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s);let capLeft=cap,any=false;const paid0=A.paid;
+  for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,capLeft);capLeft-=r.used;any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
+   const st=t.stages[p.stage];
+   while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});A.stages.push(t.name+': '+st[0]);p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
+   const sch=t.pay||[];sch.forEach((it,ci)=>{if(p.claimed&&p.claimed[ci])return;const[si,frac,nm,pct]=it;const stw=t.stages[si][1];
+    if(p.stage>si||(p.stage===si&&p.acc>=stw*frac-1e-9)||p.stage>=t.stages.length){(p.claimed=p.claimed||[])[ci]=1;
+     const amt=ci===sch.length-1?Math.round(p.price-p.advance-p.ret-(p.claimedAmt||0)):Math.round(pct/100*p.price);p.claimedAmt=(p.claimedAmt||0)+amt;
+     const lag=P.terms.payLag?P.terms.payLag[0]+Math.floor(rnd(s)*(P.terms.payLag[1]-P.terms.payLag[0]+1)):3;
+     (p.claims=p.claims||[]).push({name:nm,amt,due:s.week+lag});A.milestones.push(nm+' ('+fmt(amt)+')');}});
+   if(p.stage>=t.stages.length){if(p.ret>0)(p.claims=p.claims||[]).push({name:'الإفراج عن المحتجز',amt:Math.round(p.ret),due:s.week+2});
+    s.rep+=4;p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name+' (وانت بره اللعبة)');A.done.push(t.name);}}
+  s.projects=s.projects.filter(p=>!p.finished);
+  // owed milestone payments arrive on schedule (no late-payer surprises while away)
+  for(const p of [...s.projects,...s.done])for(const c of (p.claims||[])){if(c.paid||c.due>s.week)continue;c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;A.paid+=c.amt;(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});celebrate(s,p,c,R);}
+  if(P.walkin){const w=P.walkin;const svc=clamp(capacity(s)/(NOM*0.6),0.2,1.2);const demand=clamp(0.3+s.rep/160,0.2,0.95)*(0.9+rnd(s)*0.2);let c=w.seats*w.turns*7*demand*Math.min(1,svc);
+   for(const m in w.matPerCover){const per=w.matPerCover[m];if(per>0)c=Math.min(c,s.inv[m]/per);}
+   for(const m in w.matPerCover)s.inv[m]=Math.max(0,s.inv[m]-c*w.matPerCover[m]);
+   for(const m of ['meat','chicken','veg','fish']){const q=s.inv[m]||0;if(q>0){const spo=Math.round(q*0.02*10)/10;s.inv[m]=Math.max(0,q-spo);}}
+   const rev=c*w.avgCheck*(1+(s.rep-20)/400);s.cash+=rev;A.paid+=rev;A.walk+=Math.round(c);}
+  s.cash-=wg;A.wages+=wg;s.taxAcc=(s.taxAcc||0)+(A.paid-paid0);if(taxDue){s.cash-=taxDue;A.tax=(A.tax||0)+taxDue;s.taxAcc=0;}
+  s.week++;A.weeks++;
+  if(!any&&!s.projects.length&&!P.walkin){break;}
+ }
+ s.offlineMode=false;s.rep=clamp(s.rep,0,100);
+ // why did work stop? report the first stuck project
+ const stuck=s.projects.find(p=>p.stuck);if(!A.stop&&stuck)A.stop='شغل '+typeOf(s,stuck.type).name+' واقف بسبب نقص '+stuck.stuck+' — محتاج شراء/تعيين منك.';
+ if(!A.stop&&A.weeks<weeks)A.stop='مفيش شغل شغال — قدّم على عقود جديدة.';
+ if(!A.stop&&Math.floor((now-s.lastSeen)/3600000)>OFFLINE_MAX)A.stop='وصلت للحد الأقصى للتقدم وانت بره ('+OFFLINE_MAX+' أسابيع).';
+ s.lastSeen=A.weeks>0&&!A.stop?s.lastSeen+A.weeks*3600000:now;if(s.lastSeen>now)s.lastSeen=now;
+ A.endCash=Math.round(s.cash);A.to=s.week;A.safeNote='التقدم وانت بره بيشتغل بس على الشغل الممول وفيه خامات وعمالة؛ مفيش شراء أو تعيين أو قرض أو أحداث عشوائية أو عقود جديدة. الأجور والضرايب الربع سنوية بتتدفع بس لو الكاش بيغطيها بأمان، والكاش مش بينزل تحت الصفر.';
+ if(A.weeks<1&&!A.stop)return null;s.away=A;return A;}
