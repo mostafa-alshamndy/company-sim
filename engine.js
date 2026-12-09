@@ -97,13 +97,21 @@ export const typeOf=(s,id)=>pack(s).contractTypes.find(t=>t.id===id);
 export function bid(s,offerId,price){const o=s.offers.find(x=>x.id===offerId);if(!o)return 'العرض مش موجود';
  if(!s.bids[offerId]&&s.projects.length+Object.keys(s.bids).length>=maxProjects(s))return 'وصلت للحد الأقصى من المشاريع في مستواك ('+maxProjects(s)+')'; if(price>o.budget)return 'السعر أعلى من ميزانية العميل ('+fmt(o.budget)+')'; s.bids[offerId]=Math.round(price); 
  s.dir.bids++;const m=(price-o.fair)/o.fair;s.dir.risk=s.dir.risk*0.7+(-m)*0.3;if(m<-0.1)s.dir.low++;return null;}
-export function buy(s,m,q){if(q<=0)return 'الكمية غلط';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m)));if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.inv[m]+=q;return null;}
+export function buy(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m)));if(c>s.cash)return 'الكاش مش كفاية';
+ const lead=MAT_LEAD[m]||0;s.cash-=c;
+ if(lead>0){(s.orders=s.orders||[]).push({mat:m,qty:q,cost:c,placed:s.week,arrive:s.week+lead});
+  s.log.unshift('طلب توريد: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' — يوصل أسبوع '+(s.week+lead)+' (مدة التوريد '+lead+' أسبوع). محتاجها فورًا؟ الشراء الفوري متاح بعلاوة 8%.');}
+ else s.inv[m]+=q;return null;}
+export function buyNow(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.08);if(c>s.cash)return 'الكاش مش كفاية (السعر الفوري +8%)';s.cash-=c;s.inv[m]+=q;
+ if(MAT_LEAD[m])s.log.unshift('شراء فوري من السوق المحلي: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+8% علاوة الفورية).');return null;}
+export function cancelOrder(s,i){const o=(s.orders||[])[i];if(!o)return 'الطلب مش موجود';if(o.placed!==s.week)return 'الطلب اتأكد عند المورد ومبقاش ينفع يلغى (الإلغاء متاح نفس أسبوع الطلب بس)';s.cash+=o.cost;s.orders.splice(i,1);s.log.unshift('ألغيت طلب توريد '+o.qty+' '+PRICES.items[o.mat].label+' واترد كامل المبلغ.');return null;}
 export function deferCap(s){return Math.round(Math.max(50000,s.start*0.15));}
 export function billsOut(s){return (s.bills||[]).reduce((a,b)=>a+b.amt,0);}
-export function buyDeferred(s,m,q){if(q<=0)return 'الكمية غلط';if(s.deferBlock&&s.week<s.deferBlock)return 'المورد موقف البيع بالأجل لحد أسبوع '+s.deferBlock+' (تأخر سداد سابق).';
+export function buyDeferred(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';if(s.deferBlock&&s.week<s.deferBlock)return 'المورد موقف البيع بالأجل لحد أسبوع '+s.deferBlock+' (تأخر سداد سابق).';
  const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.05);
  if(billsOut(s)+c>deferCap(s))return 'وصلت حد البيع بالأجل ('+fmt(deferCap(s))+'). سدد الفواتير القائمة الأول.';
- s.inv[m]+=q;(s.bills=s.bills||[]).push({due:s.week+2,amt:c,mat:m,qty:q});
+ if(MAT_LEAD[m])(s.orders=s.orders||[]).push({mat:m,qty:q,cost:0,placed:s.week,arrive:s.week+MAT_LEAD[m]});else s.inv[m]+=q;
+ (s.bills=s.bills||[]).push({due:s.week+2,amt:c,mat:m,qty:q});
  s.log.unshift('شراء بالأجل: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+5%) — السداد أسبوع '+(s.week+2));return null;}
 export function payBill(s,i){const b=(s.bills||[])[i];if(!b)return 'الفاتورة مش موجودة';if(b.amt>s.cash)return 'الكاش مش كفاية';s.cash-=b.amt;s.bills.splice(i,1);s.log.unshift('سداد مبكر لفاتورة مورد: '+fmt(b.amt));return null;}
 export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.staff[r]++;(s.expAcc=s.expAcc||{})[r]=0;ensureRoster(s);const ne=s.emps.filter(e=>e.role===r).slice(-1)[0];if(ne)ne.skill=1.0;s.log.unshift('عيّنت '+ne.name+' ('+P.roles[r].name+').');return null;}
@@ -178,6 +186,12 @@ export function elements(s,p){const t=typeOf(s,p.type);if(!t)return [];const out
    e.left=Math.max(0,(x.c1-pos)*st[1]);e.cur=si===p.stage&&pos>=x.c0-1e-9&&pos<x.c1-1e-9;out.push(e);}});
  // the first not-started element of the current stage is "next": the crew starts it when the previous one cures
  return out;}
+export function produceConc(s){const lvl=hqLvl(s,'plant');if(lvl<1)return 'محتاج محطة خرسانة في المقر الأول (ترقية المقر ← المحطة).';
+ if(s.concWk!==s.week){s.concWk=s.week;s.concN=0;}
+ if((s.concN||0)>=lvl)return 'طاقة المحطة الأسبوعية خلصت ('+lvl+' خلطة/أسبوع في مستوى '+lvl+') — وسّعها من المقر.';
+ const need={cement:3.5,agg:7,sand:3.5};for(const m in need)if((s.inv[m]||0)<need[m])return 'خامات الخلطة ناقصة: 3.5 طن أسمنت + 7 م³ زلط + 3.5 م³ رمل لكل 10 م³ خرسانة.';
+ for(const m in need)s.inv[m]=Math.max(0,(s.inv[m]||0)-need[m]);s.inv.conc=(s.inv.conc||0)+10;s.concN++;
+ s.log.unshift('إنتاج خرسانة: خلطة 10 م³ من محطتك (مخزون الخرسانة '+Math.round(s.inv.conc)+' م³).');return null;}
 export function openGate(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!e)return 'العنصر مش موجود';if(e.state!=='ready')return 'العنصر لسه مش جاهز للصب';
  const lack=Object.keys(e.mats).filter(m=>(s.inv[m]||0)<e.mats[m]*.5);p.open=p.open||{};p.open[key]=1;return lack.length?'تم اعتماد الصب، بس الخامات ناقصة':null;}
 export const speedCost=(s,e)=>{const wg=wageWeek(s);return Math.round(wg*.35+e.weeks*wg*.08);};
@@ -239,7 +253,7 @@ function projectProgress(s,p,capLeft){
  if(!ready.length){ // all packages of the stage done (or corrupt deps): close the stage out
   p.acc=st[1];p.stuck=null;p.wait=false;gateClamp(s,p,st,old0);return {used:0,eff:0};}
  // legacy pacing contract: stage progress caps at 1 week-unit/week (quality/research scale it); crew splits across ready packages by weight (focus 1.25x), unused share redistributes so parallel packages never strand crew.
- const q=(p.quality||1)*resSpeed(s);
+ const q=(p.quality||1)*resSpeed(s)*(p._concWk===s.week?1.03:1);
  const perUnit={};for(const m in st[2])perUnit[m]=st[2][m]/st[1];
  let remaining=Math.max(0,Math.min(1,capLeft/Math.max(need,1e-9))),effSum=0,matShort=false,crewShort=capLeft<need*0.999;
  for(let guard=0;guard<12&&remaining>1e-9;guard++){
@@ -374,6 +388,8 @@ function deliveryPts(t){return Math.max(1,Math.round(t.stages.reduce((a,x)=>a+x[
 
 export function advance(s){
  if(s.over||s.event)return;ensureRoster(s);const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
+ if(s.orders&&s.orders.length){const due=s.orders.filter(o=>o.arrive<=s.week);s.orders=s.orders.filter(o=>o.arrive>s.week);
+  for(const o of due){s.inv[o.mat]=(s.inv[o.mat]||0)+o.qty;R.notes.push('وصلت شحنة: '+o.qty+' '+PRICES.items[o.mat].label+'.');}}
  // idle detection
  // resolve tenders
  for(const o of [...s.offers]){const b=s.bids[o.id];if(b==null)continue;const t=typeOf(s,o.type);let best=null;
@@ -393,6 +409,11 @@ export function advance(s){
    else{const pct=Math.round((b/best.cb-1)*100);why='سعرك كان أعلى من عرض '+best.c.n+' ('+fmt(best.cb)+') بنسبة '+pct+'%. سعر الفائز = '+Math.round(best.cb/o.fair*100)+'% من التكلفة العادلة.';}
    s.log.unshift('خسرت '+t.name+' لـ '+best.c.n+': '+why);R.notes.push('خسرت '+t.name+': '+why);}
   s.offers=s.offers.filter(x=>x.id!==o.id);delete s.bids[o.id];}
+ // pour produced concrete first: each م³ replaces 0.35 طن أسمنت + 0.7 م³ زلط + 0.35 م³ رمل in this week's trio stages (+3% سرعة صب)
+ for(const p of s.projects){const st=stageNeed(s,p);if(!st||!st[2].cement||!st[2].agg||!st[2].sand)continue;if(!(s.inv.conc>0))continue;
+  const maxU=Math.min(s.inv.conc,(st[2].cement/st[1])/0.35,(st[2].agg/st[1])/0.7,(st[2].sand/st[1])/0.35);
+  if(maxU>0.01){s.inv.conc-=maxU;s.inv.cement=(s.inv.cement||0)+maxU*0.35;s.inv.agg=(s.inv.agg||0)+maxU*0.7;s.inv.sand=(s.inv.sand||0)+maxU*0.35;p._concWk=s.week;p.concUsed=(p.concUsed||0)+maxU;
+   if(!p._concLog){p._concLog=1;s.log.unshift('محطتك بتورد خرسانة جاهزة لموقع '+typeOf(s,p.type).name+' — صب أسرع وأرخص من شراء الخامات منفصلة.');}}}
  // work
  let cap=capacity(s)*(s.sickWeeks>0?0.7:1);if(s.sickWeeks>0)s.sickWeeks--;
  if(s.equipDown>0){cap*=0.85;s.equipDown--;}let any=false;
@@ -444,6 +465,9 @@ export function advance(s){
    R.notes.push('🚪 '+(morale(s)<20&&rs[1]?'اتنين':'واحد')+' من الطاقم ساب الشغل بسبب المعنويات الواطية ('+morale(s)+').');s.log.unshift('استقالة: معنويات واطية ('+morale(s)+').');}}
  // costs
  R.wages=wageWeek(s);s.cash-=R.wages;attribWage(s,R.wages);
+ {const cap=whCap(s),load=stockLoad(s);if(load>cap){const r=(load-cap)/load;let xv=0;for(const m in s.inv)xv+=(s.inv[m]||0)*(MAT_FP[m]||0)*r*itemPrice(s,m);
+  const fee=Math.round(Math.min(xv*0.01,wageWeek(s)));if(fee>0){s.cash-=fee;R.over+=fee;R.notes.push('المخزن فوق طاقته ('+Math.round(load)+'/'+cap+'): مصاريف مناولة وتخزين إضافية '+fmt(fee)+' (بحد أقصى أسبوع أجور). وسّع المخزن في المقر.');}
+  if(!s.whNoted){s.whNoted=1;s.log.unshift('قاعدة جديدة: للمخزن طاقة تخزين ('+cap+' وحدة) — اللي يزيد عنها بيكلّف مصاريف مناولة 1% أسبوعيًا. رشّح ترقية المخزن من المقر.');}}}
  if(s.loan&&s.loan.bal>0){const it=Math.round(s.loan.bal*s.loan.rate);s.cash-=it;R.over=(R.over||0)+it;R.notes.push('فائدة القرض قصير الأجل: '+fmt(it)+' (رصيد القرض '+fmt(s.loan.bal)+').');}
  // supplier deferred bills due this week — always collected (crisis path handles negative cash)
  if(s.bills&&s.bills.length){const due=s.bills.filter(b=>b.due<=s.week);s.bills=s.bills.filter(b=>b.due>s.week);
@@ -564,6 +588,8 @@ export function priorities(s){const P=pack(s);const out=[];const wk=wageWeek(s);
  {let gates=0;for(const p of s.projects)for(const e of elements(s,p))if(e.state==='ready')gates++;
   if(gates)out.push({icon:'🏗️',text:gates+' بند جاهز للصب/الاعتماد بيستناك في الشغل — كل تأخير بيكلف نص أسبوع.',tab:'work',score:80});}
  if(s.week%13>=11)out.push({icon:'💰',text:'ضرائب وتأمينات ربع سنوية (~'+fmt(pb.taxEst)+') جاية أسبوع '+pb.taxDueWeek+'. حضّر الكاش.',tab:'fin',score:70});
+ {const rp=[];for(const m of P.materials){if(!MAT_LEAD[m])continue;const need=reorderPoint(s,m);if(need>0&&(s.inv[m]||0)<need){const inc=(s.orders||[]).filter(o=>o.mat===m).reduce((a,o)=>a+o.qty,0);if((s.inv[m]||0)+inc<need)rp.push(PRICES.items[m].label);}}
+  if(rp.length)out.push({icon:'📦',text:'مخزون '+rp.join(' و')+' تحت حد إعادة الطلب — اطلب دلوقتي عشان الشحنة توصل قبل الاحتياج (مدة التوريد '+MAT_LEAD[Object.keys(MAT_LEAD).find(k=>PRICES.items[k].label===rp[0])||'steel']+' أسبوع).',tab:'market',score:78});}
  const idleCrew=!s.projects.length&&!P.walkin;
  if(idleCrew&&s.offers.length)out.push({icon:'📋',text:'مفيش شغل شغال وطاقمك بيتدفع له '+fmt(wk)+' أسبوعيًا — قدّم على العقود المعروضة.',tab:'offers',score:75});
  {const capLeft=capacity(s)-s.projects.reduce((a,p)=>a+NOM*typeOf(s,p.type).size,0);
@@ -601,7 +627,7 @@ export function weekDigest(s){const h=s.history;if(!h.length)return null;const r
 
 // ---- 2-E warehouse & procurement helpers (read-only) ----
 // Storage footprint per unit, lead time in weeks per material (contracting supply chain).
-export const MAT_FP={steel:1,cement:1,agg:2,sand:2,form:1,bricks:1,finish:1,meat:0,chicken:0,veg:0,dry:0,pack:0};
+export const MAT_FP={steel:1,cement:1,agg:2,sand:2,form:1,bricks:1,finish:1,meat:0,chicken:0,veg:0,dry:0,pack:0,conc:2};
 export const MAT_LEAD={steel:2,cement:1,agg:1,sand:1,form:1,bricks:1,finish:1}; // restaurant materials: instant (fresh goods)
 export const whCap=s=>40+30*hqLvl(s,'wh');
 export const stockLoad=s=>{let v=0;for(const m in s.inv)v+=(s.inv[m]||0)*(MAT_FP[m]||0);return v;};
