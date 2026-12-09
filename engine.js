@@ -523,6 +523,57 @@ export function riskLevel(s){const f=forecast(s,8),wg=wageWeek(s);
  return {level:'safe',why:'\u0627\u0644\u0643\u0627\u0634 \u0645\u063a\u0637\u064a \u0627\u0644\u0627\u0644\u062a\u0632\u0627\u0645\u0627\u062a \u0627\u0644\u0645\u062a\u0648\u0642\u0639\u0629 8 \u0623\u0633\u0627\u0628\u064a\u0639 \u0642\u062f\u0627\u0645 \u0628\u0623\u0645\u0627\u0646.'};}
 export function restPL(s){return {mat:Math.round(s.restMat||0),spoil:Math.round(s.spoilVal||0)};}
 
+// ---- Phase 2-D: smart manager (read-only analytics over real state; no rnd, no mutations) ----
+function wkMarginPerCap(s){ // average weekly gross margin of active projects per week of remaining work
+ let m=0;for(const p of s.projects){const t=typeOf(s,p.type);const fc=fairCost(s,t);
+  const wks=Math.max(1,t.stages.reduce((a,x)=>a+x[1],0)*(1-stageProgress(s,p)));
+  m+=(p.price-fc)/wks;}
+ return m;}
+export function priorities(s){const P=pack(s);const out=[];const wk=wageWeek(s);
+ const pb=payables(s);const lateBills=pb.bills.filter(b=>b.late);
+ if(lateBills.length)out.push({icon:'🧾',text:'عندك '+lateBills.length+' فاتورة مورد متأخرة ('+fmt(lateBills.reduce((a,b)=>a+b.amt,0))+') — التأخير بيوقف البيع بالأجل وبيخصم سمعة. سددها دلوقتي.',tab:'market',score:95});
+ const rl=receivablesList(s).list.filter(r=>r.late);
+ if(rl.length)out.push({icon:'📞',text:'مستخلصات متأخرة عند العملاء بـ '+fmt(rl.reduce((a,x)=>a+x.amt,0))+' ('+rl[0].name+' — '+rl[0].client+'). تابع التحصيل.',tab:'fin',score:90});
+ const L=liquidity(s);if(L.low)out.push({icon:'🚨',text:'الكاش يكفي '+Math.max(0,L.runway).toFixed(1)+' أسبوع بس. الحلول: مستخلص عاجل، قرض قصير، أو تقليل صرف.',tab:'fin',score:88});
+ for(const p of s.projects){if(p.stuck)out.push({icon:'⛔',text:typeOf(s,p.type).name+' واقف بسبب نقص '+(p.stuck==='خامات'?'خامات — اشترِ اللي ناقص من السوق':'عمالة — عيّن أو قلل المشاريع المتزامنة')+'.',tab:p.stuck==='خامات'?'market':'staff',score:85});
+  if(p.hold>0)out.push({icon:'⏸️',text:typeOf(s,p.type).name+' واقف '+p.hold+' أسبوع (حدث موقع).',tab:'work',score:40});}
+ {let gates=0;for(const p of s.projects)for(const e of elements(s,p))if(e.state==='ready')gates++;
+  if(gates)out.push({icon:'🏗️',text:gates+' بند جاهز للصب/الاعتماد بيستناك في الشغل — كل تأخير بيكلف نص أسبوع.',tab:'work',score:80});}
+ if(s.week%13>=11)out.push({icon:'💰',text:'ضرائب وتأمينات ربع سنوية (~'+fmt(pb.taxEst)+') جاية أسبوع '+pb.taxDueWeek+'. حضّر الكاش.',tab:'fin',score:70});
+ const idleCrew=!s.projects.length&&!P.walkin;
+ if(idleCrew&&s.offers.length)out.push({icon:'📋',text:'مفيش شغل شغال وطاقمك بيتدفع له '+fmt(wk)+' أسبوعيًا — قدّم على العقود المعروضة.',tab:'offers',score:75});
+ {const capLeft=capacity(s)-s.projects.reduce((a,p)=>a+NOM*typeOf(s,p.type).size,0);
+  if(!idleCrew&&capLeft>NOM*0.5&&s.offers.length&&s.projects.length<maxProjects(s))out.push({icon:'➕',text:'عندك طاقة فاضلة ('+capLeft.toFixed(1)+') وتقدر تاخد مشروع تاني — بص على العقود المعروضة.',tab:'offers',score:55});}
+ if(morale(s)<45)out.push({icon:'😟',text:'المعنويات '+morale(s)+' — علاوة 5% أو ترقية سكن العمال قبل ما حد يسيب الشغل.',tab:'staff',score:65});
+ if(!out.length)out.push({icon:'✅',text:'كل حاجة ماشية. راجع الاستثمارات المقترحة تحت — أفضل استرداد أولاً.',tab:'hq',score:10});
+ return out.sort((a,b)=>b.score-a.score).slice(0,5);}
+export function roi(s){const P=pack(s);const out=[];const mpc=wkMarginPerCap(s);
+ const histMats=s.history.length?s.history.reduce((a,r)=>a+(r.mats||0),0)/Math.min(s.history.length,8):0;
+ const matsWeek=Math.max(histMats,s.projects.reduce((a,p)=>{const t=typeOf(s,p.type);const st=t.stages[p.stage];let v=0;for(const m in st[2])v+=st[2][m]*itemPrice(s,m);return a+v/st[1];},0));
+ const push=(kind,id,name,cost,weekly,note)=>{cost=Math.round(cost);weekly=Math.round(weekly);
+  out.push({kind,id,name,cost,weekly,payback:weekly>0?Math.round(cost/weekly):null,note:note||(weekly>0?'':'بيشتغل لما يكون فيه شغل يستفيد')});};
+ for(const id of ['yard','wh','plant','wksh','house']){if(hqLvl(s,id)>=HQ_MAX)continue;const cost=hqCost(s,id);let weekly=0;
+  if(id==='yard')weekly=mpc*0.03;
+  else if(id==='wh')weekly=matsWeek*0.005;
+  else if(id==='plant'){let v=0;for(const p of s.projects){const t=typeOf(s,p.type);const st=t.stages[p.stage];for(const m of ['conc','steel'])if(st[2][m])v+=st[2][m]*itemPrice(s,m);v/=st[1];}weekly=(v||matsWeek*0.4)*0.006;}
+  else if(id==='wksh'){let u=0;for(const e of s.equip)u+=P.equipment.find(x=>x.id===e).upkeep/4.33*upkeepMul(s);weekly=u*0.02;}
+  else if(id==='house')weekly=wageWeek(s)*0.01;
+  push('hq',id,HQ_B[id].icon+' '+HQ_B[id].name+' ← مستوى '+(hqLvl(s,id)+1),cost,weekly);}
+ if(hqLvl(s,'office')<HQ_MAX){const atCap=s.projects.length>=maxProjects(s);
+  push('hq','office','🏢 المكتب الإداري ← مستوى '+(hqLvl(s,'office')+1),hqCost(s,'office'),atCap&&mpc>0?mpc*0.5:0,atCap?'وصلت سقف المشاريع المتزامنة — المستويات الجاية بتفتح مشروع إضافي':'بيفتح مشروع متزامن إضافي كل 5 مستويات');}
+ for(const e of P.equipment){if(s.equip.includes(e.id))continue;push('equip',e.id,'🚜 '+e.name+' (+'+Math.round(e.boost*100)+'% طاقة)',e.cost,mpc*e.boost-e.upkeep/4.33);}
+ {const es=(s.emps||[]).filter(e=>P.needRoles.includes(e.role)&&e.skill<1.2&&(s.week>=(e.trCd||0)));
+  if(es.length){const best=es.slice().sort((a,b)=>b.skill-a.skill)[0];const cost=Math.round(2*P.roles[best.role].wage/4.33/100)*100;
+   const n=Math.max(1,(s.emps||[]).filter(e=>P.needRoles.includes(e.role)).length);
+   push('train',best.id,'🎓 تدريب '+best.name+' (+2% مهارة)',cost,Math.max(0,mpc*0.02/n),mpc>0?'كولداون 4 أسابيع لكل فرد':'الهامش الحالي سالب — التدريب ما بيغير الأجور؛ شغّل مشروعاً عشان تلاقي عائد');}}
+ if(resOf(s).pts>=(RES_COST[0])){const opts=[['proc','مشتريات وتوريد',matsWeek*0.015],['pm','إدارة مشاريع',mpc*0.04]];
+  const r=opts.sort((a,b)=>b[2]-a[2])[0];if(r[2]>0)push('res',r[0],'🔬 بحث: '+RES_B[r[0]].name,0,r[2],'التكلفة نقاط بحث مش كاش — العائد الأسبوعي التقديري معروض');}
+ return out.sort((a,b)=>(a.payback==null?1e9:a.payback)-(b.payback==null?1e9:b.payback));}
+export function weekDigest(s){const h=s.history;if(!h.length)return null;const r=h[0],prev=h[1];
+ const net=Math.round((r.rev||0)-(r.wages||0)-(r.mats||0)-(r.over||0));
+ return {week:r.week,rev:Math.round(r.rev||0),net,cash:r.cash,delta:prev?Math.round((r.cash||0)-(prev.cash||0)):0,
+  notes:(r.notes||[]).slice(0,3),off:!!r.off,focus:priorities(s)[0]};}
+
 // ---- offline progress (safe design) ----
 // 1 real hour = 1 game week, max 7 weeks. Only funded, staffed work with stock already owned advances.
 // No tenders, events, market moves, buying, hiring, loans, taxes or late-penalties; cash never goes below zero.
