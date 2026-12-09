@@ -7,7 +7,7 @@ const $=s=>document.querySelector(s);const fmt=E.fmt;
 const KEY='companySimSave1';let S=null,tab='home',sel=null,scene=null,sceneKey='',wiz={sector:'contracting',cap:1,staff:null,name:''};
 let upd={phase:'idle',msg:'',info:null};
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-function save(){if(S)localStorage.setItem(KEY,JSON.stringify(S));}
+function save(){if(S){S.lastSeen=Date.now();localStorage.setItem(KEY,JSON.stringify(S));}}
 function load(){try{return JSON.parse(localStorage.getItem(KEY));}catch(e){return null;}}
 window.__sim={get S(){return S;},E,go:t=>{tab=t;draw();},act:a=>actions[a.k](...(a.a||[])),draw,save};
 const actions={
@@ -15,9 +15,10 @@ const actions={
  staffDelta(r,d){const P=SECTORS[wiz.sector];wiz.staff=wiz.staff||{...P.startStaff};wiz.staff[r]=Math.max(0,(wiz.staff[r]||0)+d);draw();},
  found(){wiz.name=$('#cname').value.trim()||'شركتي';S=E.newGame({sector:wiz.sector,name:wiz.name,capitalIdx:wiz.cap,staff:wiz.staff});tab='home';save();draw();toast('تم تأسيس '+S.name);},
  tab(t){tab=t;sel=null;draw();},
- next(){if(S.event)return toast('في حدث محتاج قرارك الأول');E.advance(S);if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}const R=S.weekRep;if(R&&R.rev>0)toast('💰 اتحصّل هذا الأسبوع: '+fmt(R.rev));save();draw();},
+ next(){if(S.event)return toast('في حدث محتاج قرارك الأول');E.advance(S);if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}const R=S.weekRep;if(R&&R.cele&&S.cele&&S.cele[0])toast('🎉 '+S.cele[0].name+': اتحصّل '+fmt(S.cele[0].amt));else if(R&&R.rev>0)toast('💰 اتحصّل هذا الأسبوع: '+fmt(R.rev));save();draw();},
  urgent(pid){const e=E.urgentInvoice(S,pid);toast(e||'اتقدم مستخلص عاجل، يُصرف الأسبوع الجاي');save();draw();},
  loan(){toast(E.takeLoan(S)||'تم القرض');save();draw();},repay(){toast(E.repayLoan(S)||'تم السداد');save();draw();},
+ awayok(){S.away=null;save();draw();},celeok(){S.cele=[];save();draw();},
  ev(i){const m=E.resolveEvent(S,i);save();toast(m);draw();},
  bid(id){const v=Number($('#b'+id).value.replace(/[^0-9]/g,''));const e=E.bid(S,id,v);if(e)toast(e);else toast('اتقدم العرض، يتحسم نهاية الأسبوع');save();draw();},
  buy(m){const q=Number($('#q'+m).value);const e=E.buy(S,m,q);toast(e||'تم الشراء');save();draw();},
@@ -52,6 +53,8 @@ const nav=()=>`<div class=nav>${[['home','الرئيسية'],['offers','العق
 function home(){const R=S.weekRep;return `${S.tut?'':`<div class="card ev"><h3>إزاي تلعب</h3><p>١) افتح «العقود» وقدّم سعر.<br>٢) من «السوق» اشتري الخامات المطلوبة.<br>٣) من «الموظفون» ظبط الطاقم.<br>٤) اضغط «قدّم أسبوع» وتابع «الشغل» و«المالية».<br>السعر المنخفض بيكسب لكن ممكن يخسّرك.</p><button class=big onclick="A('tutok')">فهمت</button></div>`}${S.event?`<div class="card ev"><h3>⚡ ${esc(S.event.t)}</h3><p>${esc(S.event.x)}</p>${S.event.tip?`<p class=mut>${esc(S.event.tip)}</p>`:''}${S.event.o.map((o,i)=>`<button class=big onclick="A('ev',${i})">${esc(o)}</button>`).join('')}</div>`:''}
  ${S.news?`<div class=card><h3>📰 نشرة السوق</h3><p>${esc(S.news)}</p></div>`:''}
  <div class=card><h3>مشاريع شغالة: ${S.projects.length}</h3>${S.projects.map(p=>`<div class=line onclick="A('proj',${p.id})"><span>${E.typeOf(S,p.type).name} · ${esc(p.client)}</span><b>${Math.round(E.stageProgress(S,p)*100)}%</b></div>`).join('')||'<p class=mut>لا يوجد شغل. قدّم عروض في صفحة العقود.</p>'}</div>
+${S.away?`<div class="card ev"><h3>🌙 وانت بره اللعبة</h3><p>عدّى ${S.away.weeks} أسبوع (من ${S.away.from} إلى ${S.away.to}). الكاش من ${fmt(S.away.startCash)} إلى ${fmt(S.away.endCash)}.</p>${S.away.paid>0?`<p class=ok>💰 اتحصّل ${fmt(S.away.paid)}${S.away.walk?` (منها زبائن الصالة ${S.away.walk})`:''}</p>`:''}<p class=mut>أجور اتدفعت: ${fmt(S.away.wages)}${S.away.tax?' · ضرايب وتأمينات: '+fmt(S.away.tax):''}</p>${S.away.stages.length?`<p>🏗️ خلص: ${S.away.stages.slice(0,6).join('، ')}</p>`:''}${S.away.milestones.length?`<p>📋 مستخلصات اتقدمت: ${S.away.milestones.slice(0,6).join('، ')}</p>`:''}${S.away.done.length?`<p class=ok>🏁 اتسلّم: ${S.away.done.join('، ')}</p>`:''}${S.away.stop?`<p class=neg>⏸ ${S.away.stop}</p>`:''}<small class=mut>${S.away.safeNote}</small><button class=big onclick="A('awayok')">تمام، كمّل</button></div>`:''}
+${(S.cele&&S.cele.length)?`<div class="card"><h3>🎉 آخر الإنجازات ${E.badges(S).length?'· '+E.badges(S).join(' '):''}</h3>${S.cele.slice(0,3).map(c=>`<p>🎊 أسبوع ${c.week}: ${esc(c.name)} — ${esc(c.type)} (${esc(c.client)}) · اتحصّل <b class=ok>${fmt(c.amt)}</b>${c.rep?` · سمعة +${c.rep}`:''}</p>`).join('')}<button onclick="A('celeok')">تمام</button></div>`:''}
 ${(()=>{const L=E.liquidity(S);if(!L.low&&!(S.loan&&S.loan.bal>0))return '';return `<div class="card ev"><h3>${L.low?'🚨 تحذير سيولة':'💳 قرض قائم'}</h3>${L.low?`<p>الكاش يكفي ${Math.max(0,L.runway).toFixed(1)} أسبوع مصاريف. مستحقاتك عند العملاء: ${fmt(L.rc)}.</p>`:''}${S.loan&&S.loan.bal>0?`<p class=mut>رصيد القرض ${fmt(S.loan.bal)} · فائدة ${(S.loan.rate*100).toFixed(1)}% أسبوعيًا</p><button onclick="A('repay')">سدّد من القرض</button>`:`<button onclick="A('loan')">💳 قرض قصير الأجل (${fmt(Math.round(S.start*0.25/1000)*1000)}) · رسوم 2% + فائدة 0.6%/أسبوع</button>`}${S.projects.map(q=>`<button onclick="A('urgent',${q.id})">⚡ مستخلص عاجل: ${E.typeOf(S,q.type).name} (متاح ~${fmt(Math.round(E.executedUnclaimed(S,q)*0.6))})</button>`).join('')}</div>`;})()}
  <div class=card><h3>المستشار</h3>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div>
  ${R?`<div class=card><h3>آخر أسبوع (${R.week})</h3>${R.notes.map(n=>`<p>• ${esc(n)}</p>`).join('')}</div>`:''}
@@ -94,4 +97,5 @@ function draw(){const root=$('#app');if(!S){root.innerHTML=wizard();return;}
   else{const staffN=Object.values(S.staff).reduce((a,b)=>a+b,0);scene.resto(p?Math.max(.55,E.stageProgress(S,p)):Math.min(1,.15+S.week/10),Math.min(1,.3+S.rep/150),staffN);}
   scene.start();}}else if(scene){scene.stop();scene=null;}
 }
-S=load();if(S&&S.v!==E.VERSION)S=null;draw();
+S=load();if(S&&S.v!==E.VERSION)S=null;if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}draw();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.over){if(E.catchUp(S,Date.now())){save();draw();}}else if(S&&document.visibilityState==='hidden'){save();}});
