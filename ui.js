@@ -15,7 +15,7 @@ const actions={
  staffDelta(r,d){const P=SECTORS[wiz.sector];wiz.staff=wiz.staff||{...P.startStaff};wiz.staff[r]=Math.max(0,(wiz.staff[r]||0)+d);draw();},
  found(){wiz.name=$('#cname').value.trim()||'شركتي';S=E.newGame({sector:wiz.sector,name:wiz.name,capitalIdx:wiz.cap,staff:wiz.staff});tab='home';save();draw();toast('تم تأسيس '+S.name);},
  tab(t){tab=t;sel=null;draw();},
- next(){if(S.event)return toast('في حدث محتاج قرارك الأول');E.advance(S);if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}save();draw();},
+ next(){if(S.event)return toast('في حدث محتاج قرارك الأول');E.advance(S);if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}const R=S.weekRep;if(R&&R.rev>0)toast('💰 اتحصّل هذا الأسبوع: '+fmt(R.rev));save();draw();},
  ev(i){const m=E.resolveEvent(S,i);save();toast(m);draw();},
  bid(id){const v=Number($('#b'+id).value.replace(/[^0-9]/g,''));const e=E.bid(S,id,v);if(e)toast(e);else toast('اتقدم العرض، يتحسم نهاية الأسبوع');save();draw();},
  buy(m){const q=Number($('#q'+m).value);const e=E.buy(S,m,q);toast(e||'تم الشراء');save();draw();},
@@ -63,7 +63,7 @@ function work(){if(!S.projects.length&&!E.pack(S).walkin)return '<div class=card
  ${p.stage<t.stages.length?`<div class=line><span>المرحلة الحالية</span><b>${t.stages[p.stage][0]}</b></div>`:''}
  <div class=line><span>احتياج المرحلة (للأسبوع)</span><small>${Object.entries(t.stages[p.stage]?.[2]||{}).map(([m,q])=>PRICES.items[m].label+' '+(Math.round(q/t.stages[p.stage][1]*10)/10)+' '+PRICES.items[m].unit+' (الإجمالي '+q+'، متاح '+Math.round(S.inv[m])+')').join('، ')||'لا خامات — شغل عمالة فقط'}</small></div>
  ${(()=>{const sh=E.stageShortage(S,p);const ks=Object.keys(sh);return ks.length?`<div class=line><span>ناقصك لإكمال المرحلة</span><b class=neg>${ks.map(m=>PRICES.items[m].label+' '+sh[m]+' '+PRICES.items[m].unit).join('، ')}</b></div><button class=big onclick="A('buyShort',${p.id})">🛒 اشتري نواقص المرحلة</button>`:`<div class=line><span>مخزون المرحلة</span><b class=ok>يكفي لإكمال المرحلة ✅</b></div>`;})()}
- <div class=line><span>الميزانية</span><b>${fmt(p.price)}</b></div><div class=line><span>اتحصّل</span><b>${fmt(p.paid)}</b></div><div class=line><span>بدأ / مهلة</span><b>أسبوع ${p.started} / ${p.deadline} أسبوع</b></div>
+ <div class=line><span>الميزانية</span><b>${fmt(p.price)}</b></div><div class=line><span>اتحصّل لحد الآن</span><b class=ok>${fmt(p.paid)} (${Math.round(p.paid/p.price*100)}%)</b></div><div class=line><span>محتجز ضمان (عند الاستلام)</span><b>${fmt(p.ret)}</b></div><div class=line><span>نظام الدفع</span><small>دفعة مقدمة ${fmt(p.advance)} عند التعاقد + مستخلص أسبوعي على المنفذ. الشغل واقف = مفيش دفعة: العميل يدفع على المنفذ فقط.</small></div><div class=line><span>آخر الدفعات</span><small>${(p.pays||[]).slice(-4).reverse().map(x=>'أسبوع '+x.week+': +'+fmt(x.amt)+(x.kind?' '+x.kind:'')).join(' · ')||'لسه'}</small></div><div class=line><span>بدأ / مهلة</span><b>أسبوع ${p.started} / ${p.deadline} أسبوع</b></div>
  <div class=line><span>المخاطر</span><b>${p.stuck?'🔴 نقص '+p.stuck:'🟢 ماشي'}</b></div>
  <h4>لقطات التطور</h4>${p.snap.map(x=>`<small>أسبوع ${x.week}: ${x.pct}%</small>`).join(' · ')||'<small>لسه</small>'}</div>
  <div class=row>${S.projects.map(q=>`<button class="chip ${q.id===p.id?'on':''}" onclick="A('proj',${q.id})">${E.typeOf(S,q.type).name}</button>`).join('')}</div>`;}
