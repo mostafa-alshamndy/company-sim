@@ -8,11 +8,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: 22}
+        with: {node-version: 24}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 21}
       - run: npm i
-      - run: npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor-community/file-opener
+      - run: npm i @capacitor/core@^9 @capacitor/cli@^9 @capacitor/android@^9 @capacitor/filesystem@^9 @capacitor-community/file-opener@^8
       - run: sed -i "s/BUILD_SHA='[^']*'/BUILD_SHA='$GITHUB_SHA'/" engine.js
       - run: mkdir -p www && npx esbuild ui.js --bundle --outfile=www/bundle.js --minify --loader:.json=json && cp index.html www/
       - run: npx cap add android && npx cap sync android
