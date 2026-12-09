@@ -27,7 +27,10 @@ const actions={
   toast(err?('اشترى جزئيًا ثم توقف: '+err):(bought.length?('اشتريت: '+bought.join('، ')):'لا يوجد نواقص'));save();draw();},
  hire(r){toast(E.hire(S,r)||'تم التعيين');save();draw();},fire(r){toast(E.fire(S,r)||'تم التسريح (تعويض أسبوعين)');save();draw();},
  equip(id){toast(E.buyEquip(S,id)||'تم الشراء');save();draw();},
- proj(id){sel=id;tab='work';draw();},
+ proj(id){sel=id;tab='work';selEl=null;draw();},
+ gate(k){const p=S.projects.find(x=>x.id===sel)||S.projects[0];const m=E.openGate(S,p,k);toast(m||'تم اعتماد الصب، الطاقم بدأ');save();draw();},
+ speed(k){const p=S.projects.find(x=>x.id===sel)||S.projects[0];const m=E.speedUp(S,p,k);toast(m||'تم التسريع: الطاقم شغّل ساعات إضافية');save();draw();},
+ selel(k){selEl=k;draw();},
  tutok(){S.tut=1;save();draw();},
  restart(){if(confirm('تبدأ شركة جديدة؟ بيانات الشركة الحالية هتتمسح.')){localStorage.removeItem(KEY);S=null;draw();}},
  async upd(){upd={phase:'checking',msg:UP.phaseMsg('checking'),info:null};draw();
@@ -61,9 +64,21 @@ ${(()=>{const L=E.liquidity(S);if(!L.low&&!(S.loan&&S.loan.bal>0))return '';retu
  ${UP.isNativeApp()?`<div class=card><h3>🔄 تحديث التطبيق</h3><p class="${upd.phase==='error'?'neg':'mut'}">${esc(upd.msg||'اتأكد إنك على آخر نسخة بضغطة واحدة. تقدمك محفوظ بعد أي تحديث.')}</p>${upd.phase==='available'?'<button class=big onclick="A(\'updGo\')">⬇️ حمّل وثبّت النسخة الجديدة</button>':`<button onclick="A('upd')">🔍 فحص التحديثات</button>`}</div>`:''}
  <button class=big onclick="A('next')">⏭ قدّم أسبوع</button>`;}
 function offers(){const P=E.pack(S);return `<div class=card><h3>عقود وطلبات متاحة</h3><p class=mut>اكتب سعرك. التكلفة التقديرية محسوبة بأسعار السوق الحالية وتشمل أجور الطاقم طوال مدة التنفيذ. الهامش المقترح 15-30% يغطي المخاطر والتمويل؛ في الركود المنافسون بيخفضوا أسعارهم وفي الانتعاش بيزيدوها.</p></div>`+(S.offers.map(o=>{const t=E.typeOf(S,o.type);const b=S.bids[o.id];return `<div class=card><b>${t.name}</b> <small>${esc(o.client)}</small><div class=line><span>ميزانية العميل</span><b>${fmt(o.budget)}</b></div><div class=line><span>التكلفة التقديرية</span><b>${fmt(o.fair)}</b></div><div class=line><span>مواد / أجور ومصاريف</span><small>${fmt(E.fairBreakdown(S,t).mats)} / ${fmt(E.fairBreakdown(S,t).labor)}</small></div><div class=line><span>السعر المقترح (هامش 15-30%)</span><b>${fmt(Math.round(o.fair*1.15/1000)*1000)} - ${fmt(Math.round(o.fair*1.3/1000)*1000)}</b></div><div class=line><span>المدة المطلوبة</span><b>${o.deadline} أسبوع</b></div><div class=line><span>مراحل</span><small>${t.stages.map(s=>s[0]).join(' ← ')}</small></div>${b?`<p class=ok>عرضك: ${fmt(b)}</p>`:''}<div class=row><input id="b${o.id}" inputmode=numeric value="${b||Math.round(o.fair*1.12/1000)*1000}"><button onclick="A('bid',${o.id})">قدّم</button></div></div>`;}).join('')||'<div class=card><p class=mut>مفيش عروض دلوقتي. قدّم أسبوع.</p></div>');}
+let selEl=null;
+const EL_N={found:'الأساسات',col:'أعمدة الدور',slab:'سقف الدور'};
+const ST_N={notstarted:'لسه ما بدأش (الطاقم هيبدأه بالدور)',preparing:'🔧 تجهيز حديد وشدة',ready:'✅ جاهز للصب - محتاج اعتمادك',pouring:'🏗 جاري الصب',curing:'💧 معالجة وتصلّب',done:'✔ تم'};
+const elName=e=>EL_N[e.kind]+(e.fl!=null?' '+(e.fl+1):'');
+function elPanel(p){const els=E.elements(S,p).filter(e=>e.si===p.stage||e.state!=='done'&&e.state!=='notstarted');if(!els.length)return '';const cur=els.filter(e=>e.si===p.stage);
+ const q=cur.filter(e=>e.state!=='done').slice(0,4);const bar=q.length?`<div class=row style="gap:4px;flex-wrap:wrap">${q.map((e,i)=>`<button class="chip ${i===0?'on':''}" onclick="A('selel','${e.key}')">${i===0?'▶ ':'⏳ '}${elName(e)}${e.state==='ready'?' ✅':''}</button>`).join('')}</div>`:'';
+ const e=selEl&&E.elements(S,p).find(x=>x.key===selEl);let card='<small class=mut>اضغط على عنصر في المجسم (الأساسات، أعمدة، سقف) عشان تتحكم فيه.</small>';
+ if(e){const ms=Object.entries(e.mats).map(([m,q])=>{const have=S.inv[m]||0;return `${PRICES.items[m].label} ${Math.round(q*10)/10} ${PRICES.items[m].unit} <small class="${have>=q*.5?'':'neg'}">(متاح ${Math.round(have)})</small>`;}).join('، ')||'عمالة فقط';
+  card=`<div class=card style="margin:6px 0"><h4>${elName(e)}</h4><div class=line><span>الحالة</span><b>${ST_N[e.state]}</b></div><div class=line><span>الوقت المتبقي</span><b>${e.state==='done'?'-':e.left.toFixed(1)+' أسبوع'}</b></div><div class=line><span>خامات العنصر</span><small>${ms}</small></div>
+  ${e.state==='ready'?`<button class=big onclick="A('gate','${e.key}')">✅ اعتمد الصب الآن</button><small class=mut>لو سبته للأسبوع الجاي المهندس هيعتمد تلقائي بس بتخسر نص أسبوع (انتظار اعتماد).</small>`:''}
+  ${e.cur&&e.state!=='ready'&&e.state!=='done'&&!(p.sp&&p.sp[e.key])?`<button class=big onclick="A('speed','${e.key}')">⚡ تسريع (ساعات إضافية) ${fmt(E.speedCost(S,e))}</button>`:''}</div>`;}
+ return bar+card;}
 function work(){if(!S.projects.length&&!E.pack(S).walkin)return '<div class=card><p>مفيش مشروع.</p></div>';
  const p=S.projects.find(x=>x.id===sel)||S.projects[0];let h='';
- if(p){const t=E.typeOf(S,p.type);const pr=E.stageProgress(S,p);h+=`<div class=card><h3>شكل الشغل وتطور المشروع</h3><canvas id=cv></canvas><p class=mut>اسحب للتدوير، اقرص للتقريب</p>
+ if(p){const t=E.typeOf(S,p.type);const pr=E.stageProgress(S,p);h+=`<div class=card><h3>شكل الشغل وتطور المشروع</h3><canvas id=cv></canvas><p class=mut>اسحب للتدوير، اقرص للتقريب، واضغط على العنصر عشان تتحكم فيه</p>${elPanel(p)}
  <div class=bar><i style="width:${pr*100}%"></i></div><b>${t.name} · ${Math.round(pr*100)}%</b>
  <div class=tl>${t.stages.map((s,i)=>`<div class="st ${i<p.stage?'d':i===p.stage?'c':''}"><b>${s[0]}</b><small>${s[1]} أسبوع</small></div>`).join('')}</div>
  ${p.stage<t.stages.length?`<div class=line><span>المرحلة الحالية</span><b>${t.stages[p.stage][0]}</b></div>`:''}
@@ -94,9 +109,9 @@ function draw(){const root=$('#app');if(!S){root.innerHTML=wizard();return;}
  if(tab==='work'){const cv=$('#cv');if(cv){if(!scene||scene.cv!==cv){scene=createScene(cv);scene.cv=cv;}
   const p=S.projects.find(x=>x.id===sel)||S.projects[0];
   if(S.sector==='contracting'){const ph={};let fl=3;if(p){const t=E.typeOf(S,p.type);fl=p.type==='building'?3:p.type==='shop'?1:2;const c01=x=>Math.max(0,Math.min(1,x));t.stages.forEach((st,i)=>{const sp=i<p.stage?1:i===p.stage?c01((p.acc||0)/st[1]):0;const n=st[0];if(/الأساس/.test(n)&&/الهيكل/.test(n)){ph.found=c01(sp*2);ph.struct=c01(sp*2-1);}else if(/الحفر|تجهيز/.test(n))ph.exc=sp;else if(/الأساس/.test(n))ph.found=sp;else if(/الهيكل|الأدوار/.test(n))ph.struct=sp;else if(/المباني/.test(n))ph.brick=sp;else if(/المحارة|التشطيب/.test(n))ph.fin=sp;else if(/الواجهات/.test(n))ph.facade=sp;else if(/الاستلام/.test(n))ph.handover=sp;});}
-   scene.site(ph,fl,S.equip.includes('crane'),p?p.stage:0,{lv:E.level(S),equip:S.equip,staff:Object.values(S.staff).reduce((a,b)=>a+b,0)});}
+   scene.site(ph,fl,S.equip.includes('crane'),p?p.stage:0,{els:p?E.elements(S,p):[],sel:selEl,lv:E.level(S),equip:S.equip,staff:Object.values(S.staff).reduce((a,b)=>a+b,0)});}
   else{const staffN=Object.values(S.staff).reduce((a,b)=>a+b,0);scene.resto(Math.min(1,.12+S.week/9),Math.min(1,.3+S.rep/150),staffN,S.rep,{lv:E.level(S),equip:S.equip,staff:staffN});}
-  scene.start();}}else if(scene){scene.stop();scene=null;}
+  scene.onPick(k=>{selEl=k;draw();});scene.start();}}else if(scene){scene.stop();scene=null;}
 }
 S=load();if(S&&S.v!==E.VERSION)S=null;if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}draw();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.over){if(E.catchUp(S,Date.now())){save();draw();}}else if(S&&document.visibilityState==='hidden'){save();}});
