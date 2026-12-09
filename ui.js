@@ -81,7 +81,7 @@ function draw(){const root=$('#app');if(!S){root.innerHTML=wizard();return;}
  if(tab==='work'){const cv=$('#cv');if(cv){if(!scene||scene.cv!==cv){scene=createScene(cv);scene.cv=cv;}
   const p=S.projects.find(x=>x.id===sel)||S.projects[0];
   if(S.sector==='contracting'){scene.site(p?E.stageProgress(S,p):0,p?p.stage:0,0,S.equip.includes('crane'));}
-  else{const staffN=Object.values(S.staff).reduce((a,b)=>a+b,0);scene.resto(p?E.stageProgress(S,p):0.5,Math.min(1,.3+S.rep/150),staffN);}
+  else{const staffN=Object.values(S.staff).reduce((a,b)=>a+b,0);scene.resto(p?Math.max(.55,E.stageProgress(S,p)):Math.min(1,.15+S.week/10),Math.min(1,.3+S.rep/150),staffN);}
   scene.start();}}else if(scene){scene.stop();scene=null;}
 }
 S=load();if(S&&S.v!==E.VERSION)S=null;draw();
