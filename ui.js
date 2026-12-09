@@ -178,6 +178,9 @@ function ai(){const pr=E.priorities(S),d=E.weekDigest(S),r=E.roi(S).slice(0,8);
  return `<div class=card><h3>🎯 أولويات المدير</h3><p class=mut>ترتيب تلقائي من حالة الشركة الفعلية — الأعلى أهمية أولاً.</p>${pr.map(p=>`<div class=line><span>${p.icon} ${esc(p.text)}</span><button onclick="A('tab','${p.tab}')">افتح</button></div>`).join('')}</div>
  <div class=card><h3>📊 ملخص الأسبوع</h3>${d?`<div class=line><span>الأسبوع ${d.week}</span><b>${d.off?'إجازة':''}</b></div>
  <div class=line><span>الإيراد</span><b class=ok>+${fmt(d.rev)}</b></div>
+ <div class=line><span>أجور</span><b class=bad>-${fmt(d.wages)}</b></div>
+ <div class=line><span>خامات</span><b class=bad>-${fmt(d.mats)}</b></div>
+ ${d.over?`<div class=line><span>مصاريف أخرى (نقل/غرامات/فواتير)</span><b class=bad>-${fmt(d.over)}</b></div>`:''}
  <div class=line><span>صافي الأسبوع</span><b class="${d.net>=0?'ok':'bad'}">${d.net>=0?'+':''}${fmt(d.net)}</b></div>
  <div class=line><span>الكاش</span><b>${fmt(d.cash)} (${d.delta>=0?'+':''}${fmt(d.delta)})</b></div>
  ${d.notes.length?`<p class=mut>${d.notes.map(esc).join('<br>')}</p>`:''}
