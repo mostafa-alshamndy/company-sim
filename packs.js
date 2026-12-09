@@ -32,5 +32,5 @@ restaurants: {
   ],
   clients:['شركة الدلتا','أ. منى فؤاد','عائلة الجوهري','بنك القاهرة','نادي الشروق'],
   scene:'restaurant', terms:{advance:0.4,retention:0}, overhead:R.restaurant_place.monthly, levelNames:['مطعم جديد','مطعم معروف','علامة محلية','سلسلة مطاعم'],
-  walkin:{seats:24,avgCheck:220,turns:1.8,matPerCover:{chicken:0.12,meat:0.08,veg:0.15,dry:0.1,pack:1}}
+  walkin:{seats:24,avgCheck:260,turns:1.8,matPerCover:{chicken:0.12,meat:0.08,veg:0.15,dry:0.1,pack:1}}
 }};
