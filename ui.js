@@ -110,7 +110,7 @@ function wizard(){const P=SECTORS[wiz.sector];const st=wiz.staff||{...P.startSta
  <div class=sum><div>الموظفين: ${n}</div><div>الأجور الأسبوعية: ${fmt(wage)} ج</div><div>المصاريف الثابتة (إيجار وخلافه): ${fmt(P.overhead)} ج/شهر</div><div>رأس المال بعد التأسيس: ${fmt(cap)} ج</div><div class=warn>${warn}</div></div>
  <button class=big onclick="A('found')">أسس الشركة</button></div>`;}
 function top(){const w=E.wageWeek(S);return `<div class=top><div><small>${S.name} · ${SECTORS[S.sector].levelNames[E.level(S)]}</small><b>الأسبوع ${S.week}</b></div><div><small>الكاش</small><b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b></div><div><small>السمعة</small><b>${Math.round(S.rep)}</b></div><div><small>مصروف/أسبوع</small><b>${fmt(w)}</b></div></div>`;}
-const nav=()=>`<div class=nav>${[['home','الرئيسية'],['hq','المقر'],['res','البحث'],['offers','العقود'],['work','الشغل'],['market','السوق'],['staff','الموظفون'],['fin','المالية'],['comp','المنافسون'],['ai','المدير'],['rep','التقارير']].map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="A('tab','${k}')">${n}</button>`).join('')}</div>`;
+const nav=()=>`<div class=nav>${[['home','الرئيسية'],['dash','لوحة القيادة'],['hq','المقر'],['res','البحث'],['offers','العقود'],['work','الشغل'],['market','السوق'],['staff','الموظفون'],['fin','المالية'],['comp','المنافسون'],['ai','المدير'],['rep','التقارير']].map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="A('tab','${k}')">${n}</button>`).join('')}</div>`;
 function home(){const R=S.weekRep;return `${S.tut?'':`<div class="card ev"><h3>إزاي تلعب</h3><p>١) افتح «العقود» وقدّم سعر.<br>٢) من «السوق» اشتري الخامات المطلوبة.<br>٣) من «الموظفون» ظبط الطاقم.<br>٤) اضغط «قدّم أسبوع» وتابع «الشغل» و«المالية».<br>السعر المنخفض بيكسب لكن ممكن يخسّرك.</p><button class=big onclick="A('tutok')">فهمت</button></div>`}${S.event?`<div class="card ev"><div class=row style="align-items:flex-start"><img src="${EV_CHAR[S.event.id]||char_advisor}" style="width:56px;height:56px;border-radius:12px;background:#1a2436;flex:none"><div><h3>⚡ ${esc(S.event.t)}</h3><p>${esc(S.event.x)}</p></div></div>${S.event.tip?`<p class=mut>${esc(S.event.tip)}</p>`:''}${S.event.o.map((o,i)=>`<button class=big onclick="A('ev',${i})">${esc(o)}</button>`).join('')}</div>`:''}
  ${S.news?`<div class=card><h3>📰 نشرة السوق</h3><p>${esc(S.news)}</p></div>`:''}
  <div class=card><h3>مشاريع شغالة: ${S.projects.length}</h3>${S.projects.map(p=>`<div class=line onclick="A('proj',${p.id})"><span>${E.typeOf(S,p.type).name} · ${esc(p.client)}</span><b>${p.stuck||p.hold>0?'🔴 ':''}${Math.round(E.stageProgress(S,p)*100)}%</b></div>`).join('')||'<p class=mut>لا يوجد شغل. قدّم عروض في صفحة العقود.</p>'}</div>
@@ -236,7 +236,31 @@ function hq(){const H=E.HQ_B;const lvl=E.hqLvl(S,'office');const tier=Math.min(6
  <div class=card><h3>المباني</h3>${Object.entries(H).map(([id,B])=>{const l=E.hqLvl(S,id);const maxed=l>=E.HQ_MAX;const busy=up&&up.id===id;const queued=q.some(x=>x.id===id);
  return `<div class=line><span>${B.icon} ${B.name} <small>مستوى ${l}</small><br><small class=mut>${B.desc}</small></span>${maxed?'<b class=ok>ماكس ✔</b>':busy?'<b>🚧 بيترقّى</b>':queued?'<b class=mut>في الانتظار</b>':`<button onclick="A('hqUp','${id}')">${fmt(E.hqCost(S,id))} · ${E.hqWeeks(S,id)} أسبوع</button>`}</div>`;}).join('')}</div>
  <div class=card><h3>أثر المقر الحالي</h3><p class=mut>طاقة التنفيذ ×${E.yardMul(S).toFixed(2)} · خصم الخامات ${Math.round(E.buyDisc(S,'sand')*100)}% (خرسانة/حديد ${Math.round(E.buyDisc(S,'conc')*100)}%) · الأجور ×${E.wageMul(S).toFixed(2)} · الصيانة ×${E.upkeepMul(S).toFixed(2)} · أقصى مشاريع متزامنة ${E.maxProjects(S)}</p></div>`;}
-const V={home,hq,res,offers,work,market,staff,fin,comp,ai,rep};
+function dash(){const FS=E.finSummary(S),L=E.liquidity(S),CF=E.cashflow(S,12),FC=E.forecast(S,4),PP=E.projectPL(S).filter(x=>x.active),PR=E.priorities(S);
+ const last=CF.length?CF[CF.length-1]:null;const runTxt=L.runway>90?'∞':L.runway.toFixed(1);for(const r of CF)if(typeof r.cash!=='number')r.cash=0;
+ const kpis=[[FS.cash,'الكاش',S.cash<0?'neg':''],[runTxt+' أسبوع','تغطية الكاش (رنواي)',L.low?'neg':''],[fmt(last?last.net:0),'صافي آخر أسبوع',last&&last.net<0?'neg':'ok'],[Math.round(S.rep),'السمعة','']];
+ // cash/net chart: weekly net bars + cash line, pure SVG
+ let chart='<p class=mut>قدّم أسبوع عشان يبدأ الرسم.</p>';
+ if(CF.length>1){const W=340,H=120,PAD=6;const n=CF.length;
+  const mxN=Math.max(1,...CF.map(r=>Math.abs(r.net)));const mnC=Math.min(...CF.map(r=>r.cash)),mxC=Math.max(...CF.map(r=>r.cash));const rngC=Math.max(1,mxC-mnC);
+  const bw=(W-2*PAD)/n;const zeroY=H/2;
+  const bars=CF.map((r,i)=>{const x=PAD+i*bw;const h=Math.min(H/2-4,Math.abs(r.net)/mxN*(H/2-4));const y=r.net>=0?zeroY-h:zeroY;
+   return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw*0.7).toFixed(1)}" height="${Math.max(1,h).toFixed(1)}" rx="1.5" fill="${r.net>=0?'#22c55e':'#ef4444'}"/>`;}).join('');
+  const pts=CF.map((r,i)=>`${(PAD+i*bw+bw*0.35).toFixed(1)},${(H-4-(r.cash-mnC)/rngC*(H-12)).toFixed(1)}`).join(' ');
+  chart=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:#0d1626;border-radius:10px"><line x1="${PAD}" y1="${zeroY}" x2="${W-PAD}" y2="${zeroY}" stroke="#334155" stroke-width="0.6"/>${bars}<polyline points="${pts}" fill="none" stroke="#f59e0b" stroke-width="1.6"/></svg>
+  <small class=mut>أعمدة: صافي كل أسبوع (أخضر ربح / أحمر خسارة) · الخط البرتقالي: مستوى الكاش — آخر ${n} أسبوع.</small>`;}
+ // money outlook next 4 weeks
+ const fRows=FC.rows.map(r=>`<div class=line><span>أسبوع ${r.week}</span><b class="${r.cash<0?'neg':''}">${fmt(Math.round(r.cash))}</b></div>`).join('');
+ const minNote=FC.minCash<S.cash*0.5&&FC.minCash<S.cash?`<p class=warn>⚠️ أقل نقطة كاش متوقعة: ${fmt(Math.round(FC.minCash))} أسبوع ${FC.minWeek} — خطط للفجوة بدري.</p>`:'';
+ // project health
+ const proj=PP.length?PP.map(p=>{const pct=p.price>0?Math.min(100,Math.round(p.paid/p.price*100)):0;const mcol=p.margin<0?'neg':'ok';
+  return `<div class=line><span>${esc(p.name)} <small>${esc(p.client)}</small><br><small class=mut>محصّل ${pct}% من العقد${p.pen?' · غرامات '+fmt(p.pen):''}</small></span><span style="text-align:left"><b class="${mcol}">${fmt(p.margin)}</b><br><small class=mut>هامش حتى الآن</small></span></div>`;}).join(''):'<p class=mut>مفيش مشاريع شغالة — قدّم على عقود من تاب العقود.</p>';
+ return `<div class=card><h3>📊 مؤشرات الشركة</h3><div class=row style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">${kpis.map(([v,l,c])=>`<div class=sum style="text-align:center;margin:0"><div class="${c||''}" style="font-size:18px;font-weight:700;direction:ltr">${typeof v==='number'?fmt(v):v}</div><small>${l}</small></div>`).join('')}</div></div>
+ <div class=card><h3>📈 الكاش والأداء الأسبوعي</h3>${chart}</div>
+ <div class=card><h3>🏗️ صحة المشاريع الشغالة</h3>${proj}</div>
+ <div class=card><h3>💸 توقع الكاش ٤ أسابيع جايين</h3>${minNote}${fRows||'<p class=mut>لا بيانات.</p>'}<small class=mut>يشمل المستخلصات المتوقعة والفواتير والأجور والقرض. التفاصيل الكاملة في تاب المالية.</small></div>
+ <div class=card><h3>🎯 أولويات المدير</h3>${PR.map(p=>`<p>• ${esc(p.text)}</p>`).join('')}</div>`;}
+const V={home,dash,hq,res,offers,work,market,staff,fin,comp,ai,rep};
 function draw(){const root=$('#app');if(!S){root.innerHTML=wizard();return;}
  if(S.over){root.innerHTML=top()+`<div class="card ev"><h2>💥 إفلاس</h2><p>الكاش خلص ومقدرتش تسدد الالتزامات بعد ${S.week-1} أسبوع.</p><button class=big onclick="A('restart')">ابدأ شركة جديدة</button></div>`;return;}
  root.innerHTML=top()+nav()+'<div id=body>'+V[tab]()+'</div>';
