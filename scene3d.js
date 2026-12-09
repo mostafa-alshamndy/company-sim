@@ -76,32 +76,67 @@ export function createScene(canvas){
   g.add(box(1.5,.1,6,0xf5c518,12.4,2,-4),box(.1,2,.1,0x666,12.4,1,-6.8),box(.1,2,.1,0x666,12.4,1,-1.2));
   tgt.set(0,3.5,0);
  }
- // ---- restaurant: room, kitchen, tables, customers by progress/occupancy
+ // ---- restaurant: fit-out grows with progress; customers fill seats with occupancy
  function resto(prog,occ,staff){
-  const g=dyn;g.add(box(24,.1,18,0xd8c9aa,0,.05,0,{}));
-  for(const [w,d,x,z] of [[24,.3,0,-9],[.3,18,-12,0],[.3,18,12,0]])g.add(box(w,4,d,0xf3ead7,x,2,z));
+  const g=dyn;const fit=clamp01(prog);
+  g.add(box(24,.1,18,0xd8c9aa,0,.05,0,{}));
+  // shell: bare concrete early, warm paint once fit-out starts
+  const wallC=fit<.3?0xc9c9c9:0xf3ead7;
+  for(const [w,d,x,z] of [[24,.3,0,-9],[.3,18,-12,0],[.3,18,12,0]])g.add(box(w,4,d,wallC,x,2,z));
   g.add(box(24,.3,.3,0x333,0,3.8,9));
-  // kitchen block
-  g.add(box(10,.9,2,0xb7bcc2,-7,.45,-7,{metalness:.5,roughness:.4}),box(10,.1,2.2,0x333,-7,.95,-7),box(2.5,1.6,1.2,0x9aa0a6,-11,.8,-4,{metalness:.5}),box(1.4,.9,1.4,0x222,-3,.45,-4));
+  // storefront: glass front with frames and door (once painted)
+  if(fit>=.3){for(let i=0;i<6;i++){const x=-10+i*4;
+    g.add(box(3.4,3.2,.08,0x9fd8f0,x,1.7,9,{metalness:.5,roughness:.12,transparent:true,opacity:.45}));
+    g.add(box(.14,3.4,.14,0x2b2b2b,x-1.75,1.7,9));}
+   g.add(box(.14,3.4,.14,0x2b2b2b,11.9,1.7,9),box(1.3,2.6,.1,0x1f2937,2,1.3,9),box(.08,.4,.08,0xd1d5db,2.5,1.3,9.1));
+   g.add(box(24,.5,.3,0x8b2e2e,0,3.65,9));} // sign band base
+  // renovation props early on
+  if(fit<.3){g.add(box(.9,2.4,.08,0xb45309,-6,1.2,6,{}),box(1.6,.08,.9,0xb45309,-6,2.4,6));
+   for(const [x,z] of [[-2,4],[1.5,5.5],[6,3]])g.add(cyl(.32,.5,0xf8fafc,x,.25,z));
+   g.add(box(2.4,.06,3,0x94a3b8,4,.14,6),box(1.4,.8,1,0x78716c,-8,.4,4),box(1.2,.6,.9,0xa8a29e,-8,1.1,4.2));}
+  // floor tiles spread with fit-out
+  if(fit>=.3){const rows=Math.round(9*clamp01((fit-.3)/.25));for(let x=-11;x<12;x+=2)for(let z=-8;z<9;z+=2)if(z<-8+rows*2&&((x+z)/2)%2===0)g.add(box(2,.02,2,0xc3b08a,x,.11,z));}
+  // kitchen: steel line, stove with pots, hood, shelves, fridge, veg crates
+  g.add(box(10,.9,2,0xb7bcc2,-7,.45,-7,{metalness:.5,roughness:.4}),box(10,.1,2.2,0x333,-7,.95,-7));
+  g.add(box(2.5,1.6,1.2,0x9aa0a6,-11,.8,-4,{metalness:.5}),box(1.4,.9,1.4,0x222,-3,.45,-4));
   g.add(box(3,2.2,.2,0x8a5a2b,-4,1.1,-8.8),box(8,.06,.9,0x6d4a2a,-7,2.3,-8.6));
   for(let i=0;i<5;i++)g.add(cyl(.18,.25,0xbbbbbb,-10+i*1.2,1.1,-7));
-  // counter
+  if(fit>=.3){g.add(box(2.4,.9,.14,0x64748b,-3,2.6,-7,{metalness:.6,roughness:.3}),box(.5,1.1,.4,0x64748b,-3,3.5,-7,{metalness:.6}));
+   for(let i=0;i<4;i++)g.add(box(.8,.5,.5,[0xea580c,0x16a34a,0xdc2626,0xeab308][i],1.5+i*1,.35,-7.6));
+   g.add(box(3,.1,1,0x6d4a2a,-7,1.7,-8.6));for(let i=0;i<6;i++)g.add(cyl(.14,.3,[0xf43f5e,0xf59e0b,0x84cc16][i%3],-9.5+i*1,1.95,-8.6));}
+  // counter with display fridge and bar stools
   g.add(box(7,1,1.2,0x6d4a2a,5,.5,-6),box(7,.1,1.4,0x222,5,1.05,-6));
-  // tables
-  const nT=Math.round(6+prog*8);let k=0;for(let r=0;r<3;r++)for(let c=0;c<6&&k<nT;c++,k++){const x=-8+c*3.2,z=-1.5+r*3.3;g.add(cyl(.7,.08,0x7b4f2a,x,.8,z),cyl(.07,.8,0x333,x,.4,z));
-   for(const [dx,dz] of [[1,0],[-1,0]])g.add(box(.5,.5,.5,0xb0402a,x+dx,.3,z+dz));}
-  // pendant lights
-  for(let i=0;i<6;i++)g.add(cyl(.25,.3,0xffd27a,-8+i*3.2,3.3,1));
-  // staff
-  const nS=Math.min(8,1+(staff||2));for(let i=0;i<nS;i++){const p=person(i<2?0xffffff:0x222222,-8+Math.random()*14,-6+Math.random()*3);g.add(p);walkers.push(p);}
-  // customers
-  const nC=Math.round(nT*2*occ);for(let i=0;i<nC;i++){const p=person([0x3b82f6,0xe11d48,0x22c55e,0xf59e0b][i%4],-8+Math.random()*16,-1.5+Math.random()*7);p.scale.setScalar(.95);p.userData.sit=true;g.add(p);}
-  // windows with frames, plants, sign, floor tiles, ceiling lamps
-  for(let i=0;i<4;i++){g.add(box(.2,2,3,0x7dd3fc,-11.8,2,-5+i*3.5,{metalness:.4,roughness:.15,transparent:true,opacity:.6}),box(.25,2.2,.2,0x333,-11.75,2,-6.6+i*3.5));}
-  for(let x=-11;x<12;x+=2)for(let z=-8;z<9;z+=2)if(((x+z)/2)%2===0)g.add(box(2,.02,2,0xc3b08a,x,.11,z));
-  for(const [x,z] of [[-11,8],[11,8],[11,-8],[0,8.2]]){g.add(cyl(.35,.5,0xb45309,x,.25,z),new THREE.Mesh(new THREE.SphereGeometry(.55,8,6),M(0x2f9e44)).translateX(x).translateY(1).translateZ(z));}
-  g.add(box(5,1,.2,0xf59e0b,0,3.3,-8.8),box(4.6,.7,.1,0x111,0,3.3,-8.7));
-  tgt.set(0,1.5,0);dist=22;
+  if(fit>=.55){g.add(box(1.8,1.3,1,0xe2e8f0,9,.75,-6,{metalness:.4}),box(1.7,.9,.9,0x93c5fd,9,.85,-6,{transparent:true,opacity:.5}));
+   for(let i=0;i<3;i++){const x=3+i*2;g.add(cyl(.22,.06,0x991b1b,x,.62,-4.9),cyl(.05,.6,0x333,x,.31,-4.9),cyl(.18,.03,0x333,x,.02,-4.9));}
+   g.add(box(1.6,.9,.06,0x111827,5,2.5,-8.85),box(1.5,.8,.02,0x0ea5e9,5,2.5,-8.81));}
+  // tables appear with fit-out; record seats for customers
+  const nT=fit<.55?0:Math.round(4+clamp01((fit-.55)/.45)*10);const seats=[];let k=0;
+  for(let r=0;r<3;r++)for(let c=0;c<6&&k<nT;c++,k++){const x=-8+c*3.2,z=-1.5+r*3.3;
+   g.add(cyl(.7,.08,0x7b4f2a,x,.8,z),cyl(.07,.8,0x333,x,.4,z),cyl(.3,.03,0x333,x,.02,z));
+   for(const [dx,dz] of [[1,0],[-1,0]]){g.add(box(.5,.08,.5,0xb0402a,x+dx,.5,z+dz),box(.5,.5,.08,0xb0402a,x+dx*1.22,.75,z+dz));seats.push([x+dx,z+dz]);}}
+  // decor late: pendant lights, wall art, AC, curtains, plants
+  if(fit>=.55){for(let i=0;i<6;i++)g.add(cyl(.25,.3,0xffd27a,-8+i*3.2,3.3,1));
+   for(let i=0;i<3;i++)g.add(box(1.1,1.4,.06,[0x0ea5e9,0xf43f5e,0x84cc16][i],-11.8,2.2,-3+i*3));
+   g.add(box(1.6,.5,.3,0xe2e8f0,11.7,3,-4),box(1.6,.5,.3,0xe2e8f0,11.7,3,2));
+   for(const [x,z] of [[-11,8],[11,8],[0,8.2]]){g.add(cyl(.35,.5,0xb45309,x,.25,z),new THREE.Mesh(new THREE.SphereGeometry(.55,8,6),M(0x2f9e44)).translateX(x).translateY(1).translateZ(z));}}
+  // outdoor once open: awning, umbrella tables, menu board, sidewalk, road, lit sign
+  if(fit>=.85){g.add(box(8,.12,2.6,0xb91c1c,2,3.1,10.6,{side:THREE.DoubleSide}));
+   for(const x of [-1.6,5.6])g.add(box(.08,3,.08,0x444,x,1.5,11.6));
+   for(const [x,z] of [[-4,12],[3,13.2],[9,12]]){g.add(cyl(.55,.06,0xf8fafc,x,.75,z),cyl(.05,.75,0x333,x,.37,z),cyl(.9,.08,0xe11d48,x,2.2,z,8),cyl(.05,1.5,0x333,x,1.1,z));
+    for(const a of [0,2.1,4.2])g.add(box(.4,.4,.4,0x0f766e,x+Math.sin(a)*.95,.25,z+Math.cos(a)*.95));}
+   g.add(box(.9,1.3,.08,0x1f2937,8.5,.75,10.4),box(.8,1.2,.02,0xfbbf24,8.5,.75,10.45));
+   g.add(box(5,1,.2,0xf59e0b,0,3.3,9.2,{emissive:0xf59e0b,emissiveIntensity:.35}),box(4.6,.7,.1,0x111,0,3.3,9.15));
+   g.add(box(2,.04,1.2,0x9ca3af,2,.06,10.4));}
+  g.add(box(60,.05,6,0x3a3a3a,0,.03,17),box(60,.06,.2,0xffffff,0,.07,17));
+  g.add(box(26,.04,4,0x9ca3af,0,.04,12));
+  for(const [x,z] of [[-16,-6],[-17,6],[16,-7],[17,5]]){g.add(cyl(.25,2,0x6b4a2a,x,1,z),new THREE.Mesh(new THREE.SphereGeometry(1.4,10,8),M(0x2f7d32)).translateX(x).translateY(3).translateZ(z));}
+  for(const x of [-14,14]){g.add(box(.12,4.5,.12,0x3f3f46,x,2.25,14.6),box(.5,.3,.5,0xfde68a,x,4.6,14.6));}
+  // staff: chefs white near kitchen, waiters dark roaming the hall
+  const nS=Math.min(8,1+(staff||2));for(let i=0;i<nS;i++){const chef=i<2;const p=person(chef?0xffffff:0x222222,chef?-9+Math.random()*6:-6+Math.random()*12,chef?-6.5+Math.random()*2:-2+Math.random()*6);g.add(p);walkers.push(p);}
+  // customers seated at real seats
+  const nC=Math.min(seats.length,Math.round(seats.length*occ));const order=[...seats.keys()].sort(()=>Math.random()-.5);
+  for(let i=0;i<nC;i++){const [x,z]=seats[order[i]];const p=person([0x3b82f6,0xe11d48,0x22c55e,0xf59e0b][i%4],x,z);p.scale.setScalar(.9);p.userData.walk=null;g.add(p);}
+  tgt.set(0,1.5,2);dist=24;
  }
  const clamp01=x=>Math.max(0,Math.min(1,x));
  function render(t){resize();place();if(crane)crane.rotation.y=Math.sin(t/3000)*.8;for(const p of walkers){const w=p.userData.walk;w.t+=.01;p.position.x=w.x+Math.sin(w.t)*1.2;p.position.z=w.z+Math.cos(w.t*.8)*.8;p.rotation.y=w.t;}r.render(sc,cam);}
