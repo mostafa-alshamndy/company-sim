@@ -20,8 +20,32 @@ export function createScene(canvas){
   p.x=e.clientX;p.y=e.clientY;if(pts.size===2){const [a,b]=[...pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)dist=Math.max(8,Math.min(60,dist*(pd/d)));pd=d;}});
  canvas.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(8,Math.min(60,dist*(1+e.deltaY*.001)));},{passive:false});
  function clear(){sc.remove(dyn);dyn.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});dyn=new THREE.Group();sc.add(dyn);walkers.length=0;anims=[];crane=null;}
+ // ---- company growth: HQ by level, parked fleet by equipment, team by headcount
+ function hq(g,ex,x0,z0,sector){
+  if(!ex)return;const lv=ex.lv|0,eq=ex.equip||[],n=Math.min(12,ex.staff|0);
+  const glass={metalness:.5,roughness:.15};
+  if(sector==='c'){
+   if(lv===0){g.add(box(5,2.4,2.4,0x3b82f6,x0,1.3,z0),box(5.2,.15,2.6,0xeeeeee,x0,2.55,z0),box(.9,1.7,.05,0xffffff,x0+1,1.1,z0+1.25),box(1.4,.5,.04,0xf5c518,x0,2.9,z0+1.25));}
+   else if(lv===1){g.add(box(7,3,4.5,0xf3ead7,x0,1.5,z0),box(7.3,.25,4.8,0x8b2e2e,x0,3.1,z0));for(let k=-2;k<=2;k+=2)g.add(box(1.1,1.1,.05,0x4a90c2,x0+k,1.8,z0+2.28,glass));g.add(box(1,2,.06,0x5a3a20,x0+2.8,1,z0+2.28),box(3,.6,.1,0x16a34a,x0,3.6,z0+2.3));}
+   else if(lv===2){g.add(box(8,6,5,0xe5e7eb,x0,3,z0));for(let r=0;r<2;r++)for(let k=-3;k<=3;k+=1.5)g.add(box(1.1,1.4,.05,0x4a90c2,x0+k,1.7+r*3,z0+2.55,glass));g.add(box(8.4,.3,5.4,0x374151,x0,6.15,z0),box(3.4,.7,.1,0x16a34a,x0,6.7,z0+2.6),box(3,.2,1.6,0x8b2e2e,x0,2.5,z0+3.2));}
+   else{g.add(box(9,12,6,0xcbd5e1,x0,6,z0));for(let r=0;r<5;r++)for(let k=-3.5;k<=3.5;k+=1.4)g.add(box(1.1,1.5,.05,0x38bdf8,x0+k,1.6+r*2.2,z0+3.05,glass));g.add(box(9.4,.4,6.4,0x1f2937,x0,12.2,z0),box(4,1,.12,0x16a34a,x0,13.1,z0+3.1),box(3.4,.2,1.8,0x8b2e2e,x0,2.5,z0+3.9),cyl(.05,3,0x888,x0+4,13.7,z0+2),box(1.2,.6,.04,0x16a34a,x0+4.6,14.7,z0+2));}
+   // fleet: pickup always from level 1, mixer truck if owned, dump truck level 2+, second pickup level 3
+   const veh=(x,z,c,w=2.4)=>{g.add(box(w,1,1.3,c,x,.7,z),box(1,.8,1.3,0x222,x+w/2+.3,.6,z),box(.4,.4,.4,0x111,x-.6,.25,z+.6),box(.4,.4,.4,0x111,x+.6,.25,z+.6));};
+   const vz=z0+5;let vx=x0-3;
+   if(lv>=1){veh(vx,vz,0xffffff);vx+=4;}
+   if(eq.includes('mixer')){g.add(box(3.4,.6,1.5,0x2563eb,vx,.6,vz),box(1,1,1.4,0x1d4ed8,vx+1.9,.9,vz));const d=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,2,10),M(0xe5e7eb));d.rotation.z=Math.PI/2.4;d.position.set(vx-.3,1.5,vz);g.add(d);vx+=4.5;}
+   if(lv>=2){veh(vx,vz,0xe8a317,3);vx+=4;}
+   if(lv>=3){veh(vx,vz,0x1d4ed8);vx+=4;}
+   if(eq.includes('scaffold'))for(let i=0;i<4;i++)g.add(box(.06,2,.06,0xd0a000,x0-5+i*.5,1,z0-4),box(.06,2,.06,0xd0a000,x0-5+i*.5,1,z0-3.4));
+  } else {
+   g.add(box(8,.05,2.4,0x9ca3af,x0,.05,z0));
+   if(lv>=1){for(let i=0;i<Math.min(3,lv+(eq.length>1?1:0));i++){g.add(box(1.3,.5,.45,0xdc2626,x0+i*1.8-2,.45,z0),cyl(.2,.06,0x111,x0+i*1.8-2.5,.2,z0+.2),cyl(.2,.06,0x111,x0+i*1.8-1.5,.2,z0+.2),box(.5,.5,.5,0xfbbf24,x0+i*1.8-2.2,1,z0));}}
+  }
+  // team gathered near the office
+  for(let i=0;i<n;i++){const p=person(sector==='c'?[0xe35a00,0x2b6cb0,0x2f855a,0xffffff][i%4]:[0xffffff,0x222222][i%2],x0-3+(i%6)*1.2,z0+3.8+Math.floor(i/6)*1.1);g.add(p);walkers.push(p);}
+ }
  // ---- contracting: building grows with progress (0..1) and stage index
-  function site(ph,floors,hasCrane,stIdx){
+  function site(ph,floors,hasCrane,stIdx,ex){
   const g=dyn;const c01=clamp01;
   const E_=c01(ph.exc||0),F=c01(ph.found||0),S_=c01(ph.struct||0),B=c01(ph.brick||0),P=c01(ph.fin||0),FA=c01(ph.facade!=null?ph.facade:P),H=c01(ph.handover||0);
   const any=E_+F+S_+B+P+FA+H;const fw=floors>3?9:8,fd=6,fh=2.4;const built=B>=1&&P>=1;
@@ -93,10 +117,11 @@ export function createScene(canvas){
   if(hasCrane&&S_>0&&FA<.9){const cr=new THREE.Group();cr.add(box(.5,.5+floors*fh+4,.5,0xf5c518,0,(floors*fh+4.5)/2,0));const arm=new THREE.Group();arm.position.y=floors*fh+4.5;arm.add(box(12,.4,.4,0xf5c518,2,0,0),box(.3,2,.3,0x888888,6,-1,0),box(1.2,.7,1,0x444,-3,.4,0));cr.add(arm);cr.position.set(-8,0,6);g.add(cr);crane=arm;}
   // workers: crews by stage, painters in white during plaster
   const wk=H>=1?3:Math.min(9,2+Math.round(any*1.2));for(let i=0;i<wk;i++){const col=(P>0&&P<1)?(i%2?0xffffff:0x2b6cb0):[0xe35a00,0x2b6cb0,0x2f855a][i%3];const p=person(col,-6+Math.random()*12,-6+Math.random()*12);g.add(p);walkers.push(p);}
-  tgt.set(0,Math.max(2,floors*fh*.45),0);dist=floors>3?36:26;
+  hq(g,ex,-20,-3,'c');
+  tgt.set(ex&&ex.lv>=1?-3:0,Math.max(2,floors*fh*.45)+(ex&&ex.lv>=3?2:0),0);dist=(floors>3?36:26)+(ex?ex.lv*2.5:0);
  }
  // ---- restaurant: fit-out grows with progress; customers fill seats with occupancy
- function resto(prog,occ,staff,rep){
+ function resto(prog,occ,staff,rep,ex){
   const g=dyn;const fit=clamp01(prog);
   g.add(box(24,.1,18,0xd8c9aa,0,.05,0,{}));
   // shell: bare concrete early, warm paint once fit-out starts
@@ -155,7 +180,9 @@ export function createScene(canvas){
   // customers seated at real seats
   const nC=Math.min(seats.length,Math.round(seats.length*occ));const order=[...seats.keys()].sort(()=>Math.random()-.5);
   for(let i=0;i<nC;i++){const [x,z]=seats[order[i]];const p=person([0x3b82f6,0xe11d48,0x22c55e,0xf59e0b][i%4],x,z);p.scale.setScalar(.9);p.userData.walk=null;g.add(p);}
-  tgt.set(0,1.5,2);dist=24;
+  hq(g,ex,-8,15.4,'r');
+  if(ex&&ex.lv>=3){g.add(box(12,3.4,.3,0xf3ead7,19,1.7,-9),box(.3,3.4,8,0xf3ead7,13,1.7,-5),box(5,.8,.1,0xf59e0b,19,3.6,-8.8,{emissive:0xf59e0b,emissiveIntensity:.35}));}
+  tgt.set(0,1.5,3);dist=24+(ex&&ex.lv>=1?4:0);
  }
  const clamp01=x=>Math.max(0,Math.min(1,x));
  function render(t){resize();place();for(const f of anims)f(t);if(crane)crane.rotation.y=Math.sin(t/3000)*.8;for(const p of walkers){const w=p.userData.walk;w.t+=.01;p.position.x=w.x+Math.sin(w.t)*1.2;p.position.z=w.z+Math.cos(w.t*.8)*.8;p.rotation.y=w.t;}r.render(sc,cam);}
