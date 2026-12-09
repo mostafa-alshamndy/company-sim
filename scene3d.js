@@ -43,13 +43,28 @@ export function createScene(canvas){
   const finF=clamp01((f-.68)/.2);if(finF>0){for(let i=0;i<floors;i++){const y0=.4+i*fh;if(finF*floors<i)continue;g.add(box(fw+.05,fh,.3,0xf1e6d0,0,y0+fh/2,fd/2+.02,{}),box(.3,fh,fd+.05,0xf1e6d0,fw/2+.02,y0+fh/2,0),box(.3,fh,fd+.05,0xf1e6d0,-fw/2-.02,y0+fh/2,0),box(fw+.05,fh,.3,0xf1e6d0,0,y0+fh/2,-fd/2-.02));
    for(let k=-2;k<=2;k++)g.add(box(.9,1,.05,0x4a90c2,k*1.5,y0+1.4,fd/2+.2,{metalness:.5,roughness:.2}));}
    g.add(box(1.2,2,.08,0x5a3a20,0,1.4,fd/2+.2));}
-  if(f>.85){g.add(box(fw+.8,.35,fd+.8,0x8b2e2e,0,.4+floors*fh+.17,0));g.add(box(fw+.9,.2,.2,0xdddddd,0,.4+floors*fh,fd/2+.45));}
+  if(f>.85){g.add(box(fw+.8,.35,fd+.8,0x8b2e2e,0,.4+floors*fh+.17,0));g.add(box(fw+.9,.2,.2,0xdddddd,0,.4+floors*fh,fd/2+.45));
+   if(f>=.99){const ry=.4+floors*fh+.35;
+    // rooftop: stair bulkhead, water tanks, satellite dish (typical Egyptian roof)
+    g.add(box(2,1.4,1.6,0xd8cfc0,-fw/2+1.4,ry+.7,-fd/2+1.1),box(2.2,.18,1.8,0xbfb49e,-fw/2+1.4,ry+1.45,-fd/2+1.1));
+    for(const [tx,tz] of [[1.6,-1.2],[3.4,.6],[.2,.9]])g.add(cyl(.5,.9,0xf5f5f5,tx,ry+.45,tz));
+    g.add(cyl(.03,1.3,0x888888,fw/2-1.1,ry+.65,fd/2-1.1));const dish=new THREE.Mesh(new THREE.SphereGeometry(.5,12,8,0,Math.PI*2,0,Math.PI/2),M(0xeeeeee,{metalness:.3}));dish.position.set(fw/2-1.1,ry+1.35,fd/2-1.1);dish.rotation.x=Math.PI/2.6;g.add(dish);
+    // balconies with railings on the front facade
+    for(let i=1;i<floors;i++){const y0=.4+i*fh;for(const bx of [-2,2]){g.add(box(2.2,.12,.85,0xcfc4ae,bx,y0,fd/2+.45),box(2.2,.55,.06,0x334155,bx,y0+.42,fd/2+.85),box(.06,.55,.85,0x334155,bx-1.1,y0+.42,fd/2+.45),box(.06,.55,.85,0x334155,bx+1.1,y0+.42,fd/2+.45));}}
+    // entrance canopy, steps, path and garden lights
+    g.add(box(2.6,.16,1.3,0x8b2e2e,0,2.62,fd/2+.75),box(2,.18,.6,0xb9b9b9,0,.09,fd/2+.55),box(1.5,.18,.5,0xcbcbcb,0,.27,fd/2+.4));
+    g.add(box(2.2,.06,4,0xd9d2c0,0,.08,fd/2+2.6));
+    for(const lx of [-3,3]){g.add(box(.1,2.6,.1,0x3f3f46,lx,1.3,fd/2+2.4),box(.4,.25,.4,0xfde68a,lx,2.7,fd/2+2.4));}
+    // small front garden
+    for(const [x,z] of [[-fw/2-2,fd/2+2.5],[fw/2+2,fd/2+2.5]]){g.add(cyl(.16,1,0x6b4a2a,x,.5,z),new THREE.Mesh(new THREE.SphereGeometry(.9,10,8),M(0x2f7d32)).translateX(x).translateY(1.7).translateZ(z));}
+    g.add(box(3,.5,.3,0x2f7d32,-fw/2-2,.3,fd/2+1),box(3,.5,.3,0x2f7d32,fw/2+2,.3,fd/2+1));
+   }}
   // scaffold while building
   if(f>.15&&f<.95){const top=Math.min(floors*fh,.4+Math.max(structF,brickF)*floors*fh+fh);for(let x=-fw/2-.6;x<=fw/2+.6;x+=1.6){g.add(box(.06,top,.06,0xd0a000,x,top/2,fd/2+.7));}for(let y=1;y<top;y+=1.8)g.add(box(fw+1.4,.06,.9,0xaa7a00,0,y,fd/2+.7));}
   // materials piles
-  g.add(box(2,.6,1.5,0x777777,-10,.3,-8,{}),box(2,.5,1.4,0xc9a24a,-7.5,.25,-8),box(3,.4,1,0x555566,9,.2,-8));for(let i=0;i<5;i++)g.add(box(.5,.5,.5,0xb5651d,-10+i*.55,.8,-8));
+  if(f<.95)g.add(box(2,.6,1.5,0x777777,-10,.3,-8,{}),box(2,.5,1.4,0xc9a24a,-7.5,.25,-8),box(3,.4,1,0x555566,9,.2,-8));for(let i=0;i<5;i++)g.add(box(.5,.5,.5,0xb5651d,-10+i*.55,.8,-8));
   // crane
-  if(hasCrane){const c=new THREE.Group();c.add(box(.5,14,.5,0xf5c518,0,7,0));const arm=new THREE.Group();arm.position.y=14;arm.add(box(12,.4,.4,0xf5c518,2,0,0),box(.3,2,.3,0x888888,6,-1,0));c.add(arm);c.position.set(-8,0,6);g.add(c);crane=arm;}
+  if(hasCrane&&f<.99){const c=new THREE.Group();c.add(box(.5,14,.5,0xf5c518,0,7,0));const arm=new THREE.Group();arm.position.y=14;arm.add(box(12,.4,.4,0xf5c518,2,0,0),box(.3,2,.3,0x888888,6,-1,0));c.add(arm);c.position.set(-8,0,6);g.add(c);crane=arm;}
   // workers
   const wk=Math.min(8,2+Math.round(prog*6));for(let i=0;i<wk;i++){const p=person([0xe35a00,0x2b6cb0,0x2f855a][i%3],-6+Math.random()*12,-8+Math.random()*14);g.add(p);walkers.push(p);}
   // truck
