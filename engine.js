@@ -1,6 +1,8 @@
 import { SECTORS } from './packs.js';
 import PRICES from './prices.json' with {type:'json'};
 export const VERSION='0.1.0';
+// Git commit SHA this build was made from; CI (both workflows) stamps the real SHA.
+export const BUILD_SHA='dev';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const rnd=s=>{ s.rng=(s.rng+0x6D2B79F5)|0; let t=Math.imul(s.rng^(s.rng>>>15),1|s.rng); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; };
 const pick=(s,a)=>a[Math.floor(rnd(s)*a.length)];
