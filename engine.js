@@ -40,11 +40,30 @@ export function stageShortage(s,p){ // what is missing to finish the current sta
  const rem=Math.max(0,1-(p.acc||0)/st[1]);const o={};
  for(const m in st[2]){const need=st[2][m]*rem-(s.inv[m]||0);if(need>0.01)o[m]=Math.ceil(need);}return o;}
 export function level(s){return s.rep>=70?3:s.rep>=40?2:s.rep>=20?1:0;}
+export const GOVS={
+ giza:{name:'الجيزة',tier:0,mob:0,log1m:0,bud:1},
+ cairo:{name:'القاهرة',tier:0,mob:0,log1m:0,bud:1},
+ qalyubia:{name:'القليوبية',tier:1,mob:0.01,log1m:300,bud:1.03},
+ sharqia:{name:'الشرقية',tier:1,mob:0.01,log1m:300,bud:1.03},
+ monufia:{name:'المنوفية',tier:1,mob:0.01,log1m:300,bud:1.03},
+ fayoum:{name:'الفيوم',tier:1,mob:0.01,log1m:300,bud:1.03},
+ alex:{name:'الإسكندرية',tier:1,mob:0.01,log1m:350,bud:1.04},
+ minya:{name:'المنيا',tier:2,mob:0.02,log1m:700,bud:1.06},
+ asyut:{name:'أسيوط',tier:2,mob:0.02,log1m:700,bud:1.07},
+ hurghada:{name:'الغردقة',tier:2,mob:0.02,log1m:750,bud:1.12},
+ luxor:{name:'الأقصر',tier:2,mob:0.02,log1m:750,bud:1.09},
+ aswan:{name:'أسوان',tier:2,mob:0.02,log1m:800,bud:1.10}};
+export function pickGov(s){const r=rnd(s);const tier=r<0.45?0:r<0.8?1:2;const ks=Object.keys(GOVS).filter(k=>GOVS[k].tier===tier);return ks[Math.floor(rnd(s)*ks.length)];}
+export const govOf=p=>GOVS[(p&&p.gov)||'giza']||GOVS.giza;
+export const logWeekFor=p=>Math.round(govOf(p).log1m*(p.price||0)/1e6);
+export const mobCostFor=(s,gov,price)=>Math.round((GOVS[gov]?GOVS[gov].mob:0)*price);
+export const logisticsWeek=s=>s.projects.reduce((a,p)=>a+logWeekFor(p),0);
 export function spawnOffers(s){
  const P=pack(s);const ph=PHASES[s.market.phase];const n=clamp(Math.round((1+rnd(s)*2)*ph.demand),0,4);
  for(let i=0;i<n&&s.offers.length<6;i++){const t=pick(s,P.contractTypes.filter(x=>x.minRep<=s.rep+10));
   const fc=fairCost(s,t);const client=pick(s,P.clients);
-  s.offers.push({id:s.nid++,type:t.id,client,budget:Math.round(fc*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
+  const gov=s.sector==='contracting'?pickGov(s):null;const bm=gov?GOVS[gov].bud:1;
+  s.offers.push({id:s.nid++,type:t.id,client,gov,budget:Math.round(fc*bm*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc*bm/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
 }
 
 // ---- restaurant tables: real seats, built with a delay, paid on tap
@@ -226,8 +245,9 @@ export function advance(s){
    if(!best||cb<best.cb)best={c,cb};}
   if(!best)best={c:{n:'لا أحد',l:0,w:0},cb:o.fair*1.32};
   const myScore=b*(1-clamp(s.rep,0,100)/700);const oppScore=best.cb;
-  if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({id:s.nid++,type:o.type,client:o.client,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
-   const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
+  if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({id:s.nid++,type:o.type,client:o.client,gov:o.gov,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
+   const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});const mob=mobCostFor(s,o.gov,b);if(mob>0){s.cash-=mob;R.over+=mob;R.notes.push('تجهيز ونقل معدات لموقع '+govOf({gov:o.gov}).name+': '+fmt(mob)+' (مرة واحدة عند الترسية).');}
+  s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
    R.notes.push('دفعة مقدمة ('+Math.round(P.terms.advance*100)+'%): '+fmt(pr.advance)+'. المحتجز ('+Math.round(P.terms.retention*100)+'%): '+fmt(pr.ret)+' يُفرج بعد الاستلام.');
    R.notes.push('باقي القيمة مستخلصات عند إتمام كل بند في جدول الدفعات، وتُصرف بعد اعتماد الاستشاري بـ'+(P.terms.payLag?P.terms.payLag[0]+'-'+P.terms.payLag[1]:'2-4')+' أسابيع. خطط للكاش في الفترات دي.');
    R.notes.push('سعرك = '+Math.round(b/o.fair*100)+'% من التكلفة العادلة؛ أقرب منافس عرض '+fmt(best.cb)+'.');
@@ -292,6 +312,8 @@ export function advance(s){
   for(const b of due){s.cash-=b.amt;R.mats=(R.mats||0)+b.amt;s.log.unshift('سداد فاتورة مورد آجلة: '+fmt(b.amt));
    if(s.cash<0){s.rep-=2;s.deferBlock=s.week+8;R.notes.push('⚠️ سداد فاتورة آجلة '+fmt(b.amt)+' دخّلك في السالب — المورد وقف البيع بالأجل 8 أسابيع والسمعة -2.');}
    else R.notes.push('سداد فاتورة مورد آجلة: '+fmt(b.amt)+'.');}}
+ // site logistics for out-of-town projects
+ {const lg=logisticsWeek(s);if(lg>0){s.cash-=lg;R.over=(R.over||0)+lg;R.notes.push('نقل ولوجستيات مواقع خارج الجيزة والقاهرة: '+fmt(lg)+'.');}}
  const idle=!any&&s.projects.length===0&&!P.walkin;if(idle){s.dir.idle++;s.rep-=0.1;R.notes.push('أسبوع بلا شغل.');}
  // quarterly taxes, insurance and license renewal — charged on what you actually collected
  s.taxAcc=(s.taxAcc||0)+R.rev;
@@ -398,6 +420,7 @@ export function catchUp(s,now){
   s.cash-=wg;A.wages+=wg;s.taxAcc=(s.taxAcc||0)+(A.paid-paid0);if(taxDue){s.cash-=taxDue;A.tax=(A.tax||0)+taxDue;s.taxAcc=0;}
   // deferred supplier bills: offline pays only what the cash safely covers; the rest wait for you
   if(s.bills&&s.bills.length){const keep=[];for(const b of s.bills){if(b.due<=s.week){if(s.cash-wg>=b.amt){s.cash-=b.amt;A.bills=(A.bills||0)+b.amt;}else keep.push(b);}else keep.push(b);}s.bills=keep;}
+  {const lg=logisticsWeek(s);if(lg>0&&s.cash-wg>=lg){s.cash-=lg;A.log=(A.log||0)+lg;}}
   {s.expAcc=s.expAcc||{};s.exp=s.exp||{};const busy2=any||!!P.walkin;
    if(busy2){for(const r of P.needRoles){if(s.staff[r]>0){s.expAcc[r]=(s.expAcc[r]||0)+1;
     if(s.expAcc[r]>=4&&expLvl(s,r)<5){s.exp[r]=expLvl(s,r)+1;s.expAcc[r]=0;}}}}
