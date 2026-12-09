@@ -63,7 +63,7 @@ export function spawnOffers(s){
  for(let i=0;i<n&&s.offers.length<6;i++){const t=pick(s,P.contractTypes.filter(x=>x.minRep<=s.rep+10));
   const fc=fairCost(s,t);const client=pick(s,P.clients);
   const gov=s.sector==='contracting'?pickGov(s):null;const bm=gov?GOVS[gov].bud:1;
-  s.offers.push({id:s.nid++,type:t.id,client,gov,budget:Math.round(fc*bm*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc*bm/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
+  const km=resBudMul(s);s.offers.push({id:s.nid++,type:t.id,client,gov,budget:Math.round(fc*bm*km*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc*bm*km/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
 }
 
 // ---- restaurant tables: real seats, built with a delay, paid on tap
@@ -176,7 +176,7 @@ function projectProgress(s,p,capLeft){
  let matF=1;const wkNeed={};for(const m in st[2]){wkNeed[m]=st[2][m]/st[1];if(wkNeed[m]>0)matF=Math.min(matF,s.inv[m]/wkNeed[m]);}
  const eff=Math.min(speed,matF,1);const used=Math.min(capLeft,need*speed);
  for(const m in wkNeed)s.inv[m]=Math.max(0,s.inv[m]-wkNeed[m]*eff);
- const old0=p.acc;p.acc+=eff*(p.quality||1);gateClamp(s,p,st,old0);p.stuck=(eff<0.5)?(matF<speed?'خامات':'عمالة'):null;p.wait=(eff<0.5);
+ const old0=p.acc;p.acc+=eff*(p.quality||1)*resSpeed(s);gateClamp(s,p,st,old0);p.stuck=(eff<0.5)?(matF<speed?'خامات':'عمالة'):null;p.wait=(eff<0.5);
  return {used:capLeft>0?Math.min(capLeft,need):0,eff};}
 export const EVENTS={
  price:{sectors:null,tip:'نصيحة المستشار: لو عندك كاش، الشراء الآن قبل الزيادة يوفر 12% من تكلفة الخامة للأسابيع القادمة، وهو القرار الأفضل غالبًا.',make:s=>{const m=pick(s,pack(s).materials);return {t:'ارتفاع مفاجئ',x:'سعر '+PRICES.items[m].label+' زاد 12%. تشتري دلوقتي بالسعر القديم؟',m,o:['اشتري بكمية آمنة (4 أسابيع)','استنى']};},
@@ -228,7 +228,7 @@ export function hqWeeks(s,id){return 1+Math.floor(hqLvl(s,id)/5);}
 export const officeBonus=s=>Math.floor(hqLvl(s,'office')/5);
 export const maxProjects=s=>3+level(s)+officeBonus(s);
 export const yardMul=s=>1+0.03*hqLvl(s,'yard');
-export const buyDisc=(s,m)=>{let d=Math.min(0.15,0.005*hqLvl(s,'wh'));if(m==='conc'||m==='steel')d+=Math.min(0.18,0.006*hqLvl(s,'plant'));return Math.min(0.3,d);};
+export const buyDisc=(s,m)=>{let d=Math.min(0.15,0.005*hqLvl(s,'wh'));if(m==='conc'||m==='steel')d+=Math.min(0.18,0.006*hqLvl(s,'plant'));return Math.min(0.35,Math.min(0.3,d)+resBuyDisc(s));};
 export const upkeepMul=s=>1-Math.min(0.5,0.02*hqLvl(s,'wksh'));
 export const wageMul=s=>1-Math.min(0.25,0.01*hqLvl(s,'house'));
 export const spoilMul=s=>1-Math.min(0.6,0.02*hqLvl(s,'wh'));
@@ -251,6 +251,30 @@ export function tickHQ(s,R){if(!s.hq)return;const u=s.hq.up;
   R.notes.push('🏗️ خلصت ترقية '+HQ_B[u.id].name+' لمستوى '+u.target+'. '+HQ_B[u.id].desc);
   s.log.unshift('ترقية: '+HQ_B[u.id].name+' أصبح مستوى '+u.target);
   if(s.hq.q.length){const nxt=s.hq.q.shift();nxt.due=s.week+nxt.weeks;s.hq.up=nxt;}}}
+
+// ===== research tree v1 (Phase 1): points from deliveries and level-ups; permanent passive boosts =====
+export const RES_B={
+ pm:{name:'إدارة مشاريع',icon:'📐',desc:'+4% سرعة تنفيذ لكل مستوى.'},
+ proc:{name:'مشتريات وتوريد',icon:'🧾',desc:'+1.5% خصم إضافي على الخامات لكل مستوى.'},
+ qa:{name:'الجودة والاستلام',icon:'✅',desc:'+1 سمعة عند كل تسليم لكل مستوى.'},
+ mkt:{name:'التسويق والعلاقات',icon:'📣',desc:'+2% ميزانيات العقود المعروضة لكل مستوى.'},
+ train:{name:'التدريب',icon:'🎓',desc:'الطاقم يكسب خبرة أسرع (كل مستوى يقصّر فترة الترقي).'}};
+export const RES_MAX=3, RES_COST=[2,4,6];
+export const resOf=s=>{s.res=s.res||{pts:0,owned:{}};return s.res;};
+export const resLvl=(s,id)=>(resOf(s).owned[id])||0;
+export const resSpeed=s=>1+0.04*resLvl(s,'pm');
+export const resBuyDisc=s=>0.015*resLvl(s,'proc');
+export const resDelivRep=s=>resLvl(s,'qa');
+export const resBudMul=s=>1+0.02*resLvl(s,'mkt');
+export const expThresh=s=>Math.max(2,4-0.5*resLvl(s,'train'));
+export function awardRes(s,n,why){const r=resOf(s);r.pts+=n;s.log.unshift('+'+n+' نقطة بحث ('+why+') — الإجمالي '+r.pts);}
+export function buyResearch(s,id){const B=RES_B[id];if(!B)return 'البحث غير موجود';const r=resOf(s);const lvl=r.owned[id]||0;
+ if(lvl>=RES_MAX)return 'وصلت أقصى مستوى ('+RES_MAX+')';
+ const c=RES_COST[lvl];if(r.pts<c)return 'نقاط البحث مش كفاية ('+r.pts+'/'+c+') — سلّم مشاريع عشان تكسب نقاط.';
+ r.pts-=c;r.owned[id]=lvl+1;s.log.unshift('بحث: '+B.name+' مستوى '+(lvl+1)+' — '+B.desc);return null;}
+function trackLevelPts(s,R){const L=level(s);if(s._lvl==null){s._lvl=L;return;}
+ if(L>s._lvl){for(let i=s._lvl;i<L;i++)awardRes(s,1,'ترقية مستوى الشركة');if(R)R.notes.push('مستوى الشركة ارتفع — +1 نقطة بحث.');}s._lvl=L;}
+function deliveryPts(t){return Math.max(1,Math.round(t.stages.reduce((a,x)=>a+x[1],0)/10));}
 
 export function advance(s){
  if(s.over||s.event)return;const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
@@ -293,8 +317,8 @@ export function advance(s){
     (p.claims=p.claims||[]).push({name:nm,amt,due:s.week+lag});
     R.notes.push('خلص بند: '+nm+' — مستخلص '+fmt(amt)+' بانتظار اعتماد الاستشاري (متوقع أسبوع '+(s.week+lag)+').');}});
   if(p.stage>=t.stages.length){if(p.ret>0){(p.claims=p.claims||[]).push({name:'الإفراج عن المحتجز',amt:Math.round(p.ret),due:s.week+2});R.notes.push('الاستلام تم. المحتجز ('+fmt(p.ret)+') يُفرج بعد الاستلام الابتدائي (~أسبوعين).');}const late=Math.max(0,s.week-p.started+1-p.deadline);
-   if(late>0){const pen=Math.min(p.price*0.1,p.price*0.01*late);s.cash-=pen;R.over+=pen;s.rep+=Math.max(-4,2-late*0.4);R.notes.push('تأخير '+late+' أسبوع، غرامة '+fmt(pen));s.dir.late++;}else s.rep+=4;
-   p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name);}
+   if(late>0){const pen=Math.min(p.price*0.1,p.price*0.01*late);s.cash-=pen;R.over+=pen;s.rep+=Math.max(-4,2-late*0.4);R.notes.push('تأخير '+late+' أسبوع، غرامة '+fmt(pen));s.dir.late++;}else s.rep+=4+resDelivRep(s);
+   awardRes(s,deliveryPts(t),'تسليم '+t.name);p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name);}
   }
  s.projects=s.projects.filter(p=>!p.finished);
  // pay due claims (active projects and retention of delivered ones); clients sometimes pay late
@@ -312,7 +336,7 @@ export function advance(s){
  // staff depth: experience from worked weeks, morale drift, quits (never offline)
  s.expAcc=s.expAcc||{};s.exp=s.exp||{};const busy=any||!!P.walkin;
  if(busy){for(const r of P.needRoles){if(s.staff[r]>0){s.expAcc[r]=(s.expAcc[r]||0)+1;
-  if(s.expAcc[r]>=4&&expLvl(s,r)<5){s.exp[r]=expLvl(s,r)+1;s.expAcc[r]=0;
+  if(s.expAcc[r]>=expThresh(s)&&expLvl(s,r)<5){s.exp[r]=expLvl(s,r)+1;s.expAcc[r]=0;
    R.notes.push('💪 طاقم '+P.roles[r].name+' بقى '+EXP_NAMES[expLvl(s,r)]+' — طاقة أعلى لنفس العدد.');}}}}
  else for(const r of P.needRoles)s.expAcc[r]=Math.max(0,(s.expAcc[r]||0)-1);
  const mTarget=clamp(50+wageBoost(s)*120+hqLvl(s,'house')*0.8+(busy?8:s.projects.length?0:-15)-s.debtWeeks*10,10,100);
@@ -348,7 +372,7 @@ export function advance(s){
  {const rc=receivables(s);const half=s.projects.some(p=>stageProgress(s,p)>=0.5);const grace=(rc>0||half)?6:3;
   if(s.debtWeeks>0&&s.debtWeeks<grace){const left=grace-s.debtWeeks;R.notes.push('🚨 أزمة سيولة: الكاش سالب منذ '+s.debtWeeks+' أسبوع. باقي '+left+' أسبوع قبل الإفلاس'+(rc>0?' (مهلة أطول لأن لك مستحقات '+fmt(rc)+' عند العملاء)':'')+'. الحلول: مستخلص عاجل، قرض قصير الأجل، أو تقليل العمالة.');}
   if(s.debtWeeks>=grace){s.over='bankrupt';s.log.unshift('إفلاس: الكاش سالب '+s.debtWeeks+' أسابيع بدون حل.');}}
- s.week++;tickHQ(s,R);tickBuilds(s);
+ s.week++;tickHQ(s,R);tickBuilds(s);trackLevelPts(s,R);
  if(rnd(s)<0.35&&!s.over){const ids=Object.keys(EVENTS).filter(k=>(!EVENTS[k].sectors||EVENTS[k].sectors.includes(s.sector))&&(k!=='poach'||(s.week>=8&&P.needRoles.some(r=>s.staff[r]>0)))&&(!EVENTS[k].when||EVENTS[k].when(s)));let id=pick(s,ids);if(EVENTS[id].w&&rnd(s)>EVENTS[id].w){const ids2=ids.filter(k=>!EVENTS[k].w);if(ids2.length)id=pick(s,ids2);}const e=EVENTS[id].make(s);s.event={id,...e};}
 }
 export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);const cap=capacity(s);
@@ -425,7 +449,7 @@ export function catchUp(s,now){
      const lag=P.terms.payLag?P.terms.payLag[0]+Math.floor(rnd(s)*(P.terms.payLag[1]-P.terms.payLag[0]+1)):3;
      (p.claims=p.claims||[]).push({name:nm,amt,due:s.week+lag});A.milestones.push(nm+' ('+fmt(amt)+')');}});
    if(p.stage>=t.stages.length){if(p.ret>0)(p.claims=p.claims||[]).push({name:'الإفراج عن المحتجز',amt:Math.round(p.ret),due:s.week+2});
-    s.rep+=4;p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name+' (وانت بره اللعبة)');A.done.push(t.name);}}
+    s.rep+=4+resDelivRep(s);awardRes(s,deliveryPts(t),'تسليم '+t.name);p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name+' (وانت بره اللعبة)');A.done.push(t.name);}}
   s.projects=s.projects.filter(p=>!p.finished);
   // owed milestone payments arrive on schedule (no late-payer surprises while away)
   for(const p of [...s.projects,...s.done])for(const c of (p.claims||[])){if(c.paid||c.due>s.week)continue;c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;A.paid+=c.amt;(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});celebrate(s,p,c,R);}
@@ -440,14 +464,14 @@ export function catchUp(s,now){
   {const lg=logisticsWeek(s);if(lg>0&&s.cash-wg>=lg){s.cash-=lg;A.log=(A.log||0)+lg;}}
   {s.expAcc=s.expAcc||{};s.exp=s.exp||{};const busy2=any||!!P.walkin;
    if(busy2){for(const r of P.needRoles){if(s.staff[r]>0){s.expAcc[r]=(s.expAcc[r]||0)+1;
-    if(s.expAcc[r]>=4&&expLvl(s,r)<5){s.exp[r]=expLvl(s,r)+1;s.expAcc[r]=0;}}}}
+    if(s.expAcc[r]>=expThresh(s)&&expLvl(s,r)<5){s.exp[r]=expLvl(s,r)+1;s.expAcc[r]=0;}}}}
    else for(const r of P.needRoles)s.expAcc[r]=Math.max(0,(s.expAcc[r]||0)-1);
    const mT=clamp(50+wageBoost(s)*120+hqLvl(s,'house')*0.8+(busy2?8:s.projects.length?0:-15),10,100);
    s.morale=clamp(Math.round(morale(s)+(mT-morale(s))*0.25),5,100);}
   s.week++;A.weeks++;tickHQ(s,R);for(const n of R.notes)A.stages.push(n);
   if(!any&&!s.projects.length&&!P.walkin){break;}
  }
- s.offlineMode=false;s.rep=clamp(s.rep,0,100);
+ s.offlineMode=false;trackLevelPts(s,null);s.rep=clamp(s.rep,0,100);
  {const left=(s.bills||[]).filter(b=>b.due<=s.week).length;if(left)A.billsLeft=left;}
  // why did work stop? report the first stuck project
  const stuck=s.projects.find(p=>p.stuck);if(!A.stop&&stuck)A.stop='شغل '+typeOf(s,stuck.type).name+' واقف بسبب نقص '+stuck.stuck+' — محتاج شراء/تعيين منك.';
