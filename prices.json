@@ -79,5 +79,103 @@
    "est": true,
    "source": null
   }
+ },
+ "wages": {
+  "engineer": {
+   "label": "مهندس موقع",
+   "monthly": 12000,
+   "est": false,
+   "source": "https://arqam.news/564416/",
+   "date": "2026-05-14",
+   "note": "مهندسو المواقع يبدأون من ~12 ألف شهريًا"
+  },
+  "foreman": {
+   "label": "مقاول باطن / ملاحظ",
+   "monthly": 12000,
+   "est": true,
+   "note": "تقدير من رواتب المشرفين والفنيين في نفس المصدر (arqam)"
+  },
+  "worker": {
+   "label": "عامل بناء",
+   "monthly": 8000,
+   "est": true,
+   "source": "https://eidak.com/ar/guides/craftsman-daily-wage-egypt",
+   "date": "2026-10-04",
+   "note": "من يومية المساعد 400-700 ج؛ الحد الأدنى للأجر 7000/شهر"
+  },
+  "accountant": {
+   "label": "محاسب",
+   "monthly": 8000,
+   "est": false,
+   "source": "https://mafeshsho8l.com/salary-guide-egypt",
+   "date": "2026-12-01",
+   "note": "محاسب مبتدئ 6-10 آلاف (Wuzzuf/LinkedIn/Bayt Q4 2026)"
+  },
+  "driver": {
+   "label": "سائق",
+   "monthly": 8000,
+   "est": true,
+   "note": "تقدير فوق الحد الأدنى 7000 (SIS مارس 2025)"
+  },
+  "chef": {
+   "label": "شيف رئيسي",
+   "monthly": 15000,
+   "est": true,
+   "source": "https://dinecore.wizzora.app/blog/restaurant-staffing-cost-egypt",
+   "date": "2026-10-13",
+   "note": "طباخ 8-16 ألف والشيف الرئيسي أعلى"
+  },
+  "cook": {
+   "label": "طباخ",
+   "monthly": 10000,
+   "est": false,
+   "source": "https://dinecore.wizzora.app/blog/restaurant-staffing-cost-egypt",
+   "date": "2026-10-13",
+   "note": "8-16 ألف"
+  },
+  "waiter": {
+   "label": "ويتر",
+   "monthly": 9000,
+   "est": false,
+   "source": "https://dinecore.wizzora.app/blog/restaurant-staffing-cost-egypt",
+   "date": "2026-10-13",
+   "note": "8-16 ألف + بقشيش"
+  },
+  "cashier": {
+   "label": "كاشير",
+   "monthly": 9000,
+   "est": false,
+   "source": "https://egyjob.net/%D9%85%D8%B1%D8%AA%D8%A8-%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1-%D9%81%D9%8A-%D9%85%D8%B5%D8%B1/",
+   "date": "2026-11-15",
+   "note": "9-12 ألف من إعلانات الوظائف"
+  },
+  "cleaner": {
+   "label": "عامل نظافة / مساعد مطبخ",
+   "monthly": 7000,
+   "est": false,
+   "source": "https://dinecore.wizzora.app/blog/restaurant-staffing-cost-egypt",
+   "date": "2026-10-13",
+   "note": "مساعد مطبخ 5-9 آلاف؛ الحد الأدنى 7000"
+  }
+ },
+ "rent": {
+  "contracting_office": {
+   "monthly": 15000,
+   "est": true,
+   "note": "تقدير مكتب صغير"
+  },
+  "restaurant_place": {
+   "monthly": 30000,
+   "est": false,
+   "source": "https://www.yojad.com/ar-eg/real-estate/shops-for-rent",
+   "date": "2026-12-09",
+   "note": "متوسط إعلانات محلات للإيجار في مصر 30 ألف (5-85 ألف)"
+  }
+ },
+ "min_wage": {
+  "monthly": 7000,
+  "source": "https://www.sis.gov.eg/Story/297809/",
+  "date": "2025-03-01",
+  "note": "الحد الأدنى للقطاع الخاص 7000 من مارس 2025؛ 8500 من يناير 2027"
  }
 }
