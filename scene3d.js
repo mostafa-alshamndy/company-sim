@@ -9,7 +9,7 @@ export function createScene(canvas){
  const cam=new THREE.PerspectiveCamera(50,1,.1,200);let az=.8,el=.5,dist=26,tgt=new THREE.Vector3(0,3,0);
  const sun=new THREE.DirectionalLight(0xffffff,1.9);sun.position.set(14,22,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:1,far:70});sc.add(sun,new THREE.HemisphereLight(0xdfeeff,0x8a7a5a,.9));
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(120,120),M(0xc9b98f));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;sc.add(ground);
- let dyn=new THREE.Group();sc.add(dyn);const walkers=[];let crane=null;let t0=0;
+ let dyn=new THREE.Group();sc.add(dyn);const walkers=[];let crane=null;let t0=0;let anims=[];
  function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
  function place(){cam.position.set(tgt.x+dist*Math.cos(el)*Math.sin(az),tgt.y+dist*Math.sin(el),tgt.z+dist*Math.cos(el)*Math.cos(az));cam.lookAt(tgt);}
  // orbit + pinch
@@ -19,65 +19,84 @@ export function createScene(canvas){
  canvas.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;if(pts.size===1){az-=(e.clientX-p.x)*.01;el=Math.max(.1,Math.min(1.4,el+(e.clientY-p.y)*.01));}
   p.x=e.clientX;p.y=e.clientY;if(pts.size===2){const [a,b]=[...pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)dist=Math.max(8,Math.min(60,dist*(pd/d)));pd=d;}});
  canvas.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(8,Math.min(60,dist*(1+e.deltaY*.001)));},{passive:false});
- function clear(){sc.remove(dyn);dyn.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});dyn=new THREE.Group();sc.add(dyn);walkers.length=0;crane=null;}
+ function clear(){sc.remove(dyn);dyn.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});dyn=new THREE.Group();sc.add(dyn);walkers.length=0;anims=[];crane=null;}
  // ---- contracting: building grows with progress (0..1) and stage index
- function site(prog,stage,stages,hasCrane){
-  const g=dyn;g.add(box(26,.1,22,0xa89a72,0,.05,0));
-  // fence
-  for(let i=-13;i<=13;i+=2){g.add(box(.08,1.2,.08,0x555555,i,.6,11),box(.08,1.2,.08,0x555555,i,.6,-11));}
-  g.add(box(26,.5,.05,0xe8a317,0,.9,11),box(26,.5,.05,0xe8a317,0,.9,-11));
-  // stage mapping by fraction
-  const f=prog;const floors=3;const fw=8,fd=6,fh=2.4;
-  // excavation/foundation
-  const found=Math.min(1,f/.2);if(f<.12){g.add(box(fw,.15,fd,0x6b5a3a,0,.05,0));}
-  if(f>=.1)g.add(box(fw+.6,.4,fd+.6,0x888888,0,.2,0));
-  // structure columns & slabs
-  const structF=clamp01((f-.15)/.4);const lv=structF*floors;
-  for(let i=0;i<floors;i++){const a=clamp01(lv-i);if(a<=0)continue;const y0=.4+i*fh;
-   for(const [x,z] of [[-fw/2,-fd/2],[fw/2,-fd/2],[-fw/2,fd/2],[fw/2,fd/2],[0,-fd/2],[0,fd/2],[-fw/2,0],[fw/2,0]])g.add(box(.35,fh*a,.35,0x9b9b9b,x,y0+fh*a/2,z));
-   if(a>=.99)g.add(box(fw+.4,.25,fd+.4,0xaaaaaa,0,y0+fh,0));}
-  // brick walls
-  const brickF=clamp01((f-.5)/.2);for(let i=0;i<floors;i++){const a=clamp01(brickF*floors-i);if(a<=0)continue;const y0=.4+i*fh;
-   g.add(box(fw,fh*a,.25,0xb5651d,0,y0+fh*a/2,-fd/2),box(fw,fh*a,.25,0xb5651d,0,y0+fh*a/2,fd/2),box(.25,fh*a,fd,0xb5651d,-fw/2,y0+fh*a/2,0),box(.25,fh*a,fd,0xb5651d,fw/2,y0+fh*a/2,0));}
-  // finishing: plaster/paint + windows + door
-  const finF=clamp01((f-.68)/.2);if(finF>0){for(let i=0;i<floors;i++){const y0=.4+i*fh;if(finF*floors<i)continue;g.add(box(fw+.05,fh,.3,0xf1e6d0,0,y0+fh/2,fd/2+.02,{}),box(.3,fh,fd+.05,0xf1e6d0,fw/2+.02,y0+fh/2,0),box(.3,fh,fd+.05,0xf1e6d0,-fw/2-.02,y0+fh/2,0),box(fw+.05,fh,.3,0xf1e6d0,0,y0+fh/2,-fd/2-.02));
-   for(let k=-2;k<=2;k++)g.add(box(.9,1,.05,0x4a90c2,k*1.5,y0+1.4,fd/2+.2,{metalness:.5,roughness:.2}));}
-   g.add(box(1.2,2,.08,0x5a3a20,0,1.4,fd/2+.2));}
-  if(f>.85){g.add(box(fw+.8,.35,fd+.8,0x8b2e2e,0,.4+floors*fh+.17,0));g.add(box(fw+.9,.2,.2,0xdddddd,0,.4+floors*fh,fd/2+.45));
-   if(f>=.99){const ry=.4+floors*fh+.35;
-    // rooftop: stair bulkhead, water tanks, satellite dish (typical Egyptian roof)
-    g.add(box(2,1.4,1.6,0xd8cfc0,-fw/2+1.4,ry+.7,-fd/2+1.1),box(2.2,.18,1.8,0xbfb49e,-fw/2+1.4,ry+1.45,-fd/2+1.1));
-    for(const [tx,tz] of [[1.6,-1.2],[3.4,.6],[.2,.9]])g.add(cyl(.5,.9,0xf5f5f5,tx,ry+.45,tz));
-    g.add(cyl(.03,1.3,0x888888,fw/2-1.1,ry+.65,fd/2-1.1));const dish=new THREE.Mesh(new THREE.SphereGeometry(.5,12,8,0,Math.PI*2,0,Math.PI/2),M(0xeeeeee,{metalness:.3}));dish.position.set(fw/2-1.1,ry+1.35,fd/2-1.1);dish.rotation.x=Math.PI/2.6;g.add(dish);
-    // balconies with railings on the front facade
-    for(let i=1;i<floors;i++){const y0=.4+i*fh;for(const bx of [-2,2]){g.add(box(2.2,.12,.85,0xcfc4ae,bx,y0,fd/2+.45),box(2.2,.55,.06,0x334155,bx,y0+.42,fd/2+.85),box(.06,.55,.85,0x334155,bx-1.1,y0+.42,fd/2+.45),box(.06,.55,.85,0x334155,bx+1.1,y0+.42,fd/2+.45));}}
-    // entrance canopy, steps, path and garden lights
-    g.add(box(2.6,.16,1.3,0x8b2e2e,0,2.62,fd/2+.75),box(2,.18,.6,0xb9b9b9,0,.09,fd/2+.55),box(1.5,.18,.5,0xcbcbcb,0,.27,fd/2+.4));
-    g.add(box(2.2,.06,4,0xd9d2c0,0,.08,fd/2+2.6));
-    for(const lx of [-3,3]){g.add(box(.1,2.6,.1,0x3f3f46,lx,1.3,fd/2+2.4),box(.4,.25,.4,0xfde68a,lx,2.7,fd/2+2.4));}
-    // small front garden
-    for(const [x,z] of [[-fw/2-2,fd/2+2.5],[fw/2+2,fd/2+2.5]]){g.add(cyl(.16,1,0x6b4a2a,x,.5,z),new THREE.Mesh(new THREE.SphereGeometry(.9,10,8),M(0x2f7d32)).translateX(x).translateY(1.7).translateZ(z));}
-    g.add(box(3,.5,.3,0x2f7d32,-fw/2-2,.3,fd/2+1),box(3,.5,.3,0x2f7d32,fw/2+2,.3,fd/2+1));
-   }}
-  // scaffold while building
-  if(f>.15&&f<.95){const top=Math.min(floors*fh,.4+Math.max(structF,brickF)*floors*fh+fh);for(let x=-fw/2-.6;x<=fw/2+.6;x+=1.6){g.add(box(.06,top,.06,0xd0a000,x,top/2,fd/2+.7));}for(let y=1;y<top;y+=1.8)g.add(box(fw+1.4,.06,.9,0xaa7a00,0,y,fd/2+.7));}
-  // materials piles
-  if(f<.95)g.add(box(2,.6,1.5,0x777777,-10,.3,-8,{}),box(2,.5,1.4,0xc9a24a,-7.5,.25,-8),box(3,.4,1,0x555566,9,.2,-8));for(let i=0;i<5;i++)g.add(box(.5,.5,.5,0xb5651d,-10+i*.55,.8,-8));
-  // crane
-  if(hasCrane&&f<.99){const c=new THREE.Group();c.add(box(.5,14,.5,0xf5c518,0,7,0));const arm=new THREE.Group();arm.position.y=14;arm.add(box(12,.4,.4,0xf5c518,2,0,0),box(.3,2,.3,0x888888,6,-1,0));c.add(arm);c.position.set(-8,0,6);g.add(c);crane=arm;}
-  // workers
-  const wk=Math.min(8,2+Math.round(prog*6));for(let i=0;i<wk;i++){const p=person([0xe35a00,0x2b6cb0,0x2f855a][i%3],-6+Math.random()*12,-8+Math.random()*14);g.add(p);walkers.push(p);}
-  // truck
-  g.add(box(3,1.3,1.6,0xdd3333,10,.9,6),box(1.1,1,1.6,0x333333,11.9,.7,6));
-  // surroundings: road, site cabin, trees, water tank, sign
-  g.add(box(60,.05,6,0x3a3a3a,0,.03,16),box(60,.06,.2,0xffffff,0,.07,16));
-  g.add(box(4,2.4,2.4,0x3b82f6,-11,1.3,6),box(4.2,.15,2.6,0xeeeeee,-11,2.55,6),box(.9,1.2,.05,0xffffff,-11,1.1,7.25));
-  for(const [x,z] of [[-18,-6],[-17,8],[18,-8],[19,6],[-22,0],[22,0]]){g.add(cyl(.25,2,0x6b4a2a,x,1,z),new THREE.Mesh(new THREE.SphereGeometry(1.4,10,8),M(0x2f7d32)).translateX(x).translateY(3).translateZ(z));}
-  g.add(box(1.5,.1,6,0xf5c518,12.4,2,-4),box(.1,2,.1,0x666,12.4,1,-6.8),box(.1,2,.1,0x666,12.4,1,-1.2));
-  tgt.set(0,3.5,0);
+  function site(ph,floors,hasCrane,stIdx){
+  const g=dyn;const c01=clamp01;
+  const E_=c01(ph.exc||0),F=c01(ph.found||0),S_=c01(ph.struct||0),B=c01(ph.brick||0),P=c01(ph.fin||0),FA=c01(ph.facade!=null?ph.facade:P),H=c01(ph.handover||0);
+  const any=E_+F+S_+B+P+FA+H;const fw=floors>3?9:8,fd=6,fh=2.4;const built=B>=1&&P>=1;
+  // plot, fence, gate
+  g.add(box(28,.1,24,0xa89a72,0,.05,0));
+  if(H<.5){for(let i=-14;i<=14;i+=2){g.add(box(.08,1.2,.08,0x555555,i,.6,12),box(.08,1.2,.08,0x555555,i,.6,-12));}
+   g.add(box(28,.5,.05,0xe8a317,0,.9,12),box(28,.5,.05,0xe8a317,0,.9,-12));}
+  // road, cabin, trees, sign
+  g.add(box(70,.05,6,0x3a3a3a,0,.03,17),box(70,.06,.2,0xffffff,0,.07,17));
+  g.add(box(4,2.4,2.4,0x3b82f6,-12,1.3,7),box(4.2,.15,2.6,0xeeeeee,-12,2.55,7),box(.9,1.2,.05,0xffffff,-12,1.1,8.25));
+  for(const [x,z] of [[-19,-6],[-18,8],[19,-8],[20,6],[-23,0],[23,0]]){g.add(cyl(.25,2,0x6b4a2a,x,1,z),new THREE.Mesh(new THREE.SphereGeometry(1.4,10,8),M(0x2f7d32)).translateX(x).translateY(3).translateZ(z));}
+  g.add(box(1.5,.1,5,0xf5c518,13.4,2.2,-3),box(.1,2.2,.1,0x666,13.4,1.1,-5.5),box(.1,2.2,.1,0x666,13.4,1.1,-.5));
+  // delivery truck driving along the road (animated)
+  {const tr=new THREE.Group();tr.add(box(3.2,1.3,1.6,0xdd3333,0,.9,0),box(1.1,1,1.6,0x333333,2,.7,0),box(.5,.5,.5,0x222,-1,.3,.9),box(.5,.5,.5,0x222,1.4,.3,.9));tr.position.set(-40,0,17.5);g.add(tr);anims.push(t=>{tr.position.x=((t/55)%90)-45;});}
+  // 0) empty land: survey pegs and string lines
+  if(E_<.4){for(const [x,z] of [[-fw/2-.6,-fd/2-.6],[fw/2+.6,-fd/2-.6],[-fw/2-.6,fd/2+.6],[fw/2+.6,fd/2+.6]])g.add(box(.1,.7,.1,0xb45309,x,.35,z),box(.2,.12,.2,0xdc2626,x,.72,z));
+   g.add(box(fw+1.2,.03,.03,0xdc2626,0,.55,-fd/2-.6),box(fw+1.2,.03,.03,0xdc2626,0,.55,fd/2+.6),box(.03,.03,fd+1.2,0xdc2626,-fw/2-.6,.55,0),box(.03,.03,fd+1.2,0xdc2626,fw/2+.6,.55,0));}
+  if(any===0){g.add(box(2.4,1.4,.1,0xffffff,0,1.6,fd/2+2),box(.1,1.6,.1,0x555,-1,.8,fd/2+2),box(.1,1.6,.1,0x555,1,.8,fd/2+2),box(2,1,.05,0x16a34a,0,1.6,fd/2+2.06));}
+  // 1) excavation: pit, dirt mounds, excavator (animated) and dump truck
+  if(E_>0&&F<1){g.add(box(fw+1.8,.04,fd+1.8,0x3b2a14,0,.11,0));
+   const mh=.25+E_*1.1;for(const [x,z,w,d] of [[-fw/2-2.6,-1,2.4,5],[fw/2+2.6,1.5,2.2,4],[0,-fd/2-2.4,6,1.8]])g.add(box(w,mh,d,0x8a6b3f,x,mh/2,z),box(w*.6,mh*.6,d*.6,0x9a7a4a,x,mh+mh*.3,z));}
+  if(E_>0&&E_<1||(E_>=1&&F<=0&&stIdx<=1)){const ex=new THREE.Group();ex.add(box(3,.5,1.4,0x222222,0,.3,0),box(2.2,.8,1.5,0xf5a300,0,.9,0),box(.9,.9,.9,0x333333,.5,1.6,0));
+   const arm=new THREE.Group();arm.position.set(-1,1.3,0);arm.add(box(2.8,.25,.3,0xf5a300,-1.4,0,0),box(.8,.6,.8,0x666666,-3,-.3,0));ex.add(arm);ex.position.set(-fw/2-4.8,0,0);ex.rotation.y=0;g.add(ex);anims.push(t=>{arm.rotation.z=Math.sin(t/650)*.35+.25;});
+   g.add(box(3.4,1.2,1.7,0xe8a317,fw/2+5.5,.9,-4),box(1,1,1.7,0x333,fw/2+7.4,.7,-4));}
+  // 2) foundations: blinding, rebar mesh, formwork, concrete pour, mixer truck (rotating drum)
+  if(F>0){g.add(box(fw+.6,.12,fd+.6,0x8a8a8a,0,.14,0));
+   if(F<.9){for(let i=0;i<=9;i++)g.add(box(fw,.04,.04,0x7a3b2e,0,.34,-fd/2+i*fd/9));for(let i=0;i<=12;i++)g.add(box(.04,.04,fd,0x7a3b2e,-fw/2+i*fw/12,.38,0));
+    for(const [w,d,x,z] of [[fw+.8,.08,0,-fd/2-.3],[fw+.8,.08,0,fd/2+.3],[.08,fd+.8,-fw/2-.3,0],[.08,fd+.8,fw/2+.3,0]])g.add(box(w,.6,d,0xb88a4a,x,.45,z));}
+   const pour=.08+.38*c01((F-.45)/.55);g.add(box(fw+.5,pour,fd+.5,0xa8a8a8,0,.12+pour/2,0));}
+  if((F>0&&F<1)||(S_>0&&S_<1)){const mx=new THREE.Group();const drum=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,2.6,12),M(0xe5e7eb));drum.rotation.z=Math.PI/2.4;drum.position.set(-.3,1.7,0);mx.add(box(4.2,.6,1.8,0x2563eb,0,.7,0),box(1.2,1.2,1.7,0x1d4ed8,2.1,1.3,0),drum);mx.position.set(-fw/2-5.5,0,fd/2+2);g.add(mx);anims.push(t=>{drum.rotation.y=t/400;});}
+  // 3) structure: columns and slabs rising floor by floor, rebar stubs and slab formwork on the working floor
+  const lv=S_*floors;
+  if(S_>0||B>0){for(let i=0;i<floors;i++){const a=c01(lv-i);if(a<=0)continue;const y0=.5+i*fh;
+    for(const [x,z] of [[-fw/2,-fd/2],[fw/2,-fd/2],[-fw/2,fd/2],[fw/2,fd/2],[0,-fd/2],[0,fd/2],[-fw/2,0],[fw/2,0]])g.add(box(.35,fh*a,.35,0x9b9b9b,x,y0+fh*a/2,z));
+    if(a>=.99)g.add(box(fw+.4,.25,fd+.4,0xaaaaaa,0,y0+fh,0));
+    else if(a>.5){g.add(box(fw+.4,.1,fd+.4,0xb88a4a,0,y0+fh*a+.05,0));for(const [x,z] of [[-fw/2,-fd/2],[fw/2,-fd/2],[-fw/2,fd/2],[fw/2,fd/2]])g.add(box(.05,.9,.05,0x7a3b2e,x,y0+fh*a+.5,z));}}}
+  // 4) brick masonry rising, brick pallets
+  if(B>0){const bl=B*floors;for(let i=0;i<floors;i++){const a=c01(bl-i);if(a<=0)continue;const y0=.5+i*fh;const wc=P>0?0xd8b48a:0xb5651d;
+    g.add(box(fw,fh*a,.25,wc,0,y0+fh*a/2,-fd/2),box(fw,fh*a,.25,wc,0,y0+fh*a/2,fd/2),box(.25,fh*a,fd,wc,-fw/2,y0+fh*a/2,0),box(.25,fh*a,fd,wc,fw/2,y0+fh*a/2,0));}}
+  if(S_>=1||B>0){if(B<1){for(let i=0;i<4;i++)g.add(box(1.2,.7,.9,0xb5651d,-fw/2-3,.4+.01,-3+i*1.1),box(1.2,.04,.9,0x777,-fw/2-3,.78,-3+i*1.1));}}
+  // 5) plaster and finishing: cream coat floor by floor, windows, door, painters
+  if(P>0){const pl=P*floors;for(let i=0;i<floors;i++){const a=c01(pl-i);if(a<=0)continue;const y0=.5+i*fh;
+    g.add(box(fw+.08,fh*a,.3,0xf1e6d0,0,y0+fh*a/2,fd/2+.02),box(fw+.08,fh*a,.3,0xf1e6d0,0,y0+fh*a/2,-fd/2-.02),box(.3,fh*a,fd+.08,0xf1e6d0,fw/2+.02,y0+fh*a/2,0),box(.3,fh*a,fd+.08,0xf1e6d0,-fw/2-.02,y0+fh*a/2,0));
+    if(a>.6&&P>.4)for(let k=-2;k<=2;k++)g.add(box(.9,1,.05,0x4a90c2,k*1.5,y0+1.4,fd/2+.2,{metalness:.5,roughness:.2}));}
+   if(P>.8)g.add(box(1.2,2,.08,0x5a3a20,0,1.5,fd/2+.2));
+   if(P<1){g.add(box(.1,3,.1,0xaaaaaa,fw/2+1,1.6,fd/2+1.2),box(.1,3,.1,0xaaaaaa,fw/2+1.6,1.6,fd/2+1.2));for(let y=.6;y<3;y+=.5)g.add(box(.7,.05,.08,0xaaaaaa,fw/2+1.3,y,fd/2+1.2));g.add(cyl(.2,.3,0xffffff,fw/2+3,.2,fd/2+2),cyl(.2,.3,0x2563eb,fw/2+3.5,.2,fd/2+2.3));}}
+  // 6) facade: stone base, balconies, canopy, roof edge
+  if(FA>0){g.add(box(fw+.5,1,.3,0x8b7355,0,.5+.5,fd/2+.1,{}));g.add(box(fw+.5,1,.3,0x8b7355,0,1,-fd/2-.1));
+   if(FA>.4)for(let i=1;i<floors;i++){const y0=.5+i*fh;for(const bx of [-2,2]){g.add(box(2.2,.12,.85,0xcfc4ae,bx,y0,fd/2+.45),box(2.2,.55,.06,0x334155,bx,y0+.42,fd/2+.85),box(.06,.55,.85,0x334155,bx-1.1,y0+.42,fd/2+.45),box(.06,.55,.85,0x334155,bx+1.1,y0+.42,fd/2+.45));}}
+   if(FA>.7){g.add(box(2.6,.16,1.3,0x8b2e2e,0,2.8,fd/2+.75),box(2,.18,.6,0xb9b9b9,0,.1,fd/2+.55));}
+   if(FA>.2){const ty=.5+floors*fh;g.add(box(fw+.8,.35,fd+.8,0x8b2e2e,0,ty+.17,0));g.add(box(fw+.9,.2,.2,0xdddddd,0,ty,fd/2+.45));}}
+  // 7) handover: rooftop, path, garden, lights, flag, key sign, fence removed
+  if(H>0||FA>=1){const ry=.5+floors*fh+.35;
+   g.add(box(2,1.4,1.6,0xd8cfc0,-fw/2+1.4,ry+.7,-fd/2+1.1),box(2.2,.18,1.8,0xbfb49e,-fw/2+1.4,ry+1.45,-fd/2+1.1));
+   for(const [tx,tz] of [[1.6,-1.2],[3.4,.6],[.2,.9]])g.add(cyl(.5,.9,0xf5f5f5,tx,ry+.45,tz));
+   g.add(box(2.2,.06,4,0xd9d2c0,0,.08,fd/2+2.8));
+   for(const lx of [-3,3]){g.add(box(.1,2.6,.1,0x3f3f46,lx,1.3,fd/2+2.6),box(.4,.25,.4,0xfde68a,lx,2.7,fd/2+2.6,{emissive:0xfde68a,emissiveIntensity:.6}));}
+   for(const [x,z] of [[-fw/2-2,fd/2+2.7],[fw/2+2,fd/2+2.7]]){g.add(cyl(.16,1,0x6b4a2a,x,.5,z),new THREE.Mesh(new THREE.SphereGeometry(.9,10,8),M(0x2f7d32)).translateX(x).translateY(1.7).translateZ(z));}
+   g.add(box(3,.5,.3,0x2f7d32,-fw/2-2,.3,fd/2+1.2),box(3,.5,.3,0x2f7d32,fw/2+2,.3,fd/2+1.2));}
+  if(H>0){const fl=new THREE.Group();fl.add(box(.06,4,.06,0x888,0,2,0),box(1.1,.7,.04,0x16a34a,.6,3.5,0));fl.position.set(fw/2+3,0,fd/2+3);g.add(fl);anims.push(t=>{fl.children[1].rotation.y=Math.sin(t/300)*.25;});
+   g.add(box(2.2,1.2,.08,0x16a34a,0,1.6,fd/2+4.2),box(.1,1.4,.1,0x555,-1,.8,fd/2+4.2),box(.1,1.4,.1,0x555,1,.8,fd/2+4.2));}
+  // scaffolding while the shell is being built or finished
+  if(S_>0&&FA<.8){const top=Math.min(floors*fh+.5,.5+Math.max(S_,B)*floors*fh+fh);for(let x=-fw/2-.6;x<=fw/2+.6;x+=1.6)g.add(box(.06,top,.06,0xd0a000,x,top/2,fd/2+.9));for(let y=1;y<top;y+=1.8)g.add(box(fw+1.4,.06,.9,0xaa7a00,0,y,fd/2+.9));}
+  // material piles by stage: steel and gravel, cement bags, bricks, paint and tiles
+  if(H<.5){if(F>0||E_>=1&&S_<1){g.add(box(3.2,.12,.12,0x7a3b2e,-9,.15,-8),box(3.2,.12,.12,0x7a3b2e,-9,.3,-8),box(3.2,.12,.12,0x7a3b2e,-9,.45,-8),box(2,.6,1.5,0x777777,-6,.3,-8.5),box(2,.5,1.4,0xc9a24a,-3.5,.25,-8.5));}
+   if(S_>0&&B<1)for(let i=0;i<6;i++)g.add(box(.6,.3,.4,0xd1d5db,6+(i%3)*.7,.2+Math.floor(i/3)*.3,-8));
+   if(P>0&&P<1)for(let i=0;i<4;i++)g.add(box(.7,.1,.7,0xe5e7eb,6,.1+i*.1,-8));}
+  // tower crane while concrete/masonry work happens (needs the crane equipment); hook bobs
+  if(hasCrane&&S_>0&&FA<.9){const cr=new THREE.Group();cr.add(box(.5,.5+floors*fh+4,.5,0xf5c518,0,(floors*fh+4.5)/2,0));const arm=new THREE.Group();arm.position.y=floors*fh+4.5;arm.add(box(12,.4,.4,0xf5c518,2,0,0),box(.3,2,.3,0x888888,6,-1,0),box(1.2,.7,1,0x444,-3,.4,0));cr.add(arm);cr.position.set(-8,0,6);g.add(cr);crane=arm;}
+  // workers: crews by stage, painters in white during plaster
+  const wk=H>=1?3:Math.min(9,2+Math.round(any*1.2));for(let i=0;i<wk;i++){const col=(P>0&&P<1)?(i%2?0xffffff:0x2b6cb0):[0xe35a00,0x2b6cb0,0x2f855a][i%3];const p=person(col,-6+Math.random()*12,-6+Math.random()*12);g.add(p);walkers.push(p);}
+  tgt.set(0,Math.max(2,floors*fh*.45),0);dist=floors>3?36:26;
  }
  // ---- restaurant: fit-out grows with progress; customers fill seats with occupancy
- function resto(prog,occ,staff){
+ function resto(prog,occ,staff,rep){
   const g=dyn;const fit=clamp01(prog);
   g.add(box(24,.1,18,0xd8c9aa,0,.05,0,{}));
   // shell: bare concrete early, warm paint once fit-out starts
@@ -110,7 +129,7 @@ export function createScene(canvas){
    for(let i=0;i<3;i++){const x=3+i*2;g.add(cyl(.22,.06,0x991b1b,x,.62,-4.9),cyl(.05,.6,0x333,x,.31,-4.9),cyl(.18,.03,0x333,x,.02,-4.9));}
    g.add(box(1.6,.9,.06,0x111827,5,2.5,-8.85),box(1.5,.8,.02,0x0ea5e9,5,2.5,-8.81));}
   // tables appear with fit-out; record seats for customers
-  const nT=fit<.55?0:Math.round(4+clamp01((fit-.55)/.45)*10);const seats=[];let k=0;
+  const nT=fit<.55?0:Math.min(Math.round(4+clamp01((fit-.55)/.45)*10),4+Math.round(clamp01((rep||0)/150)*10));const seats=[];let k=0;
   for(let r=0;r<3;r++)for(let c=0;c<6&&k<nT;c++,k++){const x=-8+c*3.2,z=-1.5+r*3.3;
    g.add(cyl(.7,.08,0x7b4f2a,x,.8,z),cyl(.07,.8,0x333,x,.4,z),cyl(.3,.03,0x333,x,.02,z));
    for(const [dx,dz] of [[1,0],[-1,0]]){g.add(box(.5,.08,.5,0xb0402a,x+dx,.5,z+dz),box(.5,.5,.08,0xb0402a,x+dx*1.22,.75,z+dz));seats.push([x+dx,z+dz]);}}
@@ -139,7 +158,7 @@ export function createScene(canvas){
   tgt.set(0,1.5,2);dist=24;
  }
  const clamp01=x=>Math.max(0,Math.min(1,x));
- function render(t){resize();place();if(crane)crane.rotation.y=Math.sin(t/3000)*.8;for(const p of walkers){const w=p.userData.walk;w.t+=.01;p.position.x=w.x+Math.sin(w.t)*1.2;p.position.z=w.z+Math.cos(w.t*.8)*.8;p.rotation.y=w.t;}r.render(sc,cam);}
+ function render(t){resize();place();for(const f of anims)f(t);if(crane)crane.rotation.y=Math.sin(t/3000)*.8;for(const p of walkers){const w=p.userData.walk;w.t+=.01;p.position.x=w.x+Math.sin(w.t)*1.2;p.position.z=w.z+Math.cos(w.t*.8)*.8;p.rotation.y=w.t;}r.render(sc,cam);}
  let raf=0;function loop(t){render(t);raf=requestAnimationFrame(loop);}
  return {site:(...a)=>{clear();site(...a);},resto:(...a)=>{clear();resto(...a);},start(){cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);},stop(){cancelAnimationFrame(raf);},shot(){render(0);return canvas.toDataURL('image/png');},setView(a,e,d){az=a;el=e;dist=d;}};
 }
