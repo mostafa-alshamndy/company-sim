@@ -78,8 +78,9 @@ export function advance(s){
  // idle detection
  // resolve tenders
  for(const o of [...s.offers]){const b=s.bids[o.id];if(b==null)continue;const t=typeOf(s,o.type);let best=null;
-  for(const c of s.comp){const adapt=c.m+ph.aggr+(s.dir.low>2?-0.02:0)+(rnd(s)-0.5)*0.08;const cb=o.fair*(1.12+adapt)*(1+0.0);
+  for(const c of s.comp){if(rnd(s)<0.35)continue;const adapt=c.m+ph.aggr+(s.dir.low>2?-0.02:0)+(rnd(s)-0.5)*0.08;const cb=o.fair*(1.18+adapt);
    if(!best||cb<best.cb)best={c,cb};}
+  if(!best)best={c:{n:'لا أحد',l:0,w:0},cb:o.fair*1.32};
   const myScore=b*(1-clamp(s.rep,0,100)/700);const oppScore=best.cb;
   if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({id:s.nid++,type:o.type,client:o.client,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
    const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
@@ -115,10 +116,15 @@ export function advance(s){
   const demand=clamp(0.3+s.rep/160,0.2,0.95)*ph.demand*(0.9+rnd(s)*0.2);const covers=w.seats*w.turns*7*demand*Math.min(1,svc);let c=covers;
   for(const m in w.matPerCover){const per=w.matPerCover[m];if(per>0)c=Math.min(c,s.inv[m]/per);}
   for(const m in w.matPerCover)s.inv[m]=Math.max(0,s.inv[m]-c*w.matPerCover[m]);
+  for(const m of ['meat','chicken','veg','fish']){const q=s.inv[m]||0;if(q>0){const spo=Math.round(q*0.02*10)/10;s.inv[m]=Math.max(0,q-spo);s.spoilVal=(s.spoilVal||0)+spo*itemPrice(s,m);}}
   const rev=c*w.avgCheck*(1+(s.rep-20)/400);s.cash+=rev;R.rev+=rev;R.walk=Math.round(c);R.notes.push('زبائن الصالة: '+Math.round(c)+' ('+fmt(rev)+')');if(c<covers*0.6){R.notes.push('خسرت زبائن لنقص خامات أو طاقم.');s.rep-=0.5;}}
  // costs
  R.wages=wageWeek(s);s.cash-=R.wages;
- const idle=!any&&s.projects.length===0&&!P.walkin;if(idle){s.dir.idle++;s.rep-=0.3;R.notes.push('أسبوع بلا شغل.');}
+ const idle=!any&&s.projects.length===0&&!P.walkin;if(idle){s.dir.idle++;s.rep-=0.1;R.notes.push('أسبوع بلا شغل.');}
+ // quarterly taxes, insurance and license renewal — charged on what you actually collected
+ s.taxAcc=(s.taxAcc||0)+R.rev;
+ if(s.week%13===0){const tax=Math.max(2000,Math.round(s.taxAcc*0.02));s.cash-=tax;R.over=(R.over||0)+tax;s.taxAcc=0;
+  R.notes.push('ضرائب وتأمينات وتراخيص ربع سنوية: '+fmt(tax)+' (2% من إجمالي التحصيلات، حد أدنى 2000). خصص لها من كل دفعة.');}
  // market evolution
  for(const m of P.materials){let i=s.market.idx[m];i*=1+(rnd(s)-0.5)*0.04+(ph.price-1)*0.15;s.market.idx[m]=clamp(i,0.7,1.8);}
  s.market.left--;if(s.market.left<=0){const ks=Object.keys(PHASES);let np=pick(s,ks);
@@ -138,6 +144,8 @@ export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);con
  for(const m of P.materials){const n=needPerWeek(s,m);if(n>0&&s.inv[m]<n)tips.push('مخزون '+PRICES.items[m].label+' ('+Math.round(s.inv[m])+') أقل من احتياج الأسبوع ('+Math.round(n)+').');}
  const wonN=s.done.length,lostN=s.comp.reduce((a,c)=>a+c.w,0);
  if(wonN+lostN>0)tips.push('سجل العطاءات: كسبت '+wonN+' وخسرت '+lostN+'. القاعدة: سعّر فوق التكلفة العادلة بهامش 15-30%؛ أقل من كده بتشتري الشغل بفلوسك.'+(s.dir.low>0?' تنبيه: عروضك المنخفضة المتكررة بتدرب المنافسين يخفضوا.':''));
+ if(s.spoilVal&&s.spoilVal>800)tips.push('هالك المخزون كلفك ~'+fmt(s.spoilVal)+' من بداية الشغل (2% من اللحوم والخضار بيتلف أسبوعيًا). اشترِ على قد احتياجك الأسبوعي.');
+ if(s.week%13===12)tips.push('الأسبوع الجاي فيه ضرائب وتأمينات ربع سنوية (~'+fmt(Math.max(2000,(s.taxAcc||0)*0.02))+'). خلي الكاش جاهز.');
  const wk=P.walkin;if(wk){const per=Object.keys(wk.matPerCover).reduce((a,m)=>a+wk.matPerCover[m]*itemPrice(s,m),0);
   tips.push('الصالة: متوسط الفاتورة '+wk.avgCheck+' ج وتكلفة مواد الفرد ~'+Math.round(per)+' ج ('+Math.round(per/wk.avgCheck*100)+'%). النسبة الصحية 25-33%؛ لو أعلى راجع المشتريات أو ارفع الأسعار.');}
  return tips;}
