@@ -3,6 +3,8 @@ const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,metalnes
 function box(w,h,d,c,x,y,z,o){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c,o));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m;}
 function cyl(r,h,c,x,y,z,seg=16){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,seg),M(c));m.position.set(x,y,z);m.castShadow=true;return m;}
 function person(col,x,z,skin=0xd9a77a){const g=new THREE.Group();g.add(cyl(.12,.5,col,0,.5,0),cyl(.09,.12,skin,0,.86,0),box(.1,.08,.1,0xf5c518,0,.97,0,{}));g.position.set(x,0,z);g.userData.walk={x,z,t:Math.random()*6};return g;}
+function label(text,col){const c=document.createElement('canvas');c.width=360;c.height=96;const x=c.getContext('2d');x.fillStyle='rgba(15,23,42,.88)';x.beginPath();x.roundRect?x.roundRect(4,8,352,80,20):x.rect(4,8,352,80);x.fill();x.strokeStyle=col;x.lineWidth=4;x.stroke();x.fillStyle=col;x.font='bold 40px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(text,180,50);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));sp.scale.set(5.4,1.44,1);sp.renderOrder=10;return sp;}
 export function createScene(canvas){
  const r=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});r.setPixelRatio(Math.min(devicePixelRatio,2));r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
  const sc=new THREE.Scene();sc.background=new THREE.Color(0xbfd9ef);sc.fog=new THREE.Fog(0xbfd9ef,40,90);
@@ -15,7 +17,8 @@ export function createScene(canvas){
  // orbit + pinch
  const pts=new Map();let pd=0;
  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});});
- canvas.addEventListener('pointerup',e=>{pts.delete(e.pointerId);pd=0;});canvas.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);pd=0;});
+ let dn=null,onPick=null;canvas.addEventListener('pointerdown',e=>{dn={x:e.clientX,y:e.clientY,t:performance.now()};});
+ canvas.addEventListener('pointerup',e=>{pts.delete(e.pointerId);pd=0;if(dn&&onPick&&Math.hypot(e.clientX-dn.x,e.clientY-dn.y)<8&&performance.now()-dn.t<500){const rc=canvas.getBoundingClientRect();const v=new THREE.Vector2((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);const ray=new THREE.Raycaster();ray.setFromCamera(v,cam);const hit=ray.intersectObjects(dyn.userData.pick||[],false)[0];onPick(hit?hit.object.userData.pickKey:null);}dn=null;});canvas.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);pd=0;});
  canvas.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;if(pts.size===1){az-=(e.clientX-p.x)*.01;el=Math.max(.1,Math.min(1.4,el+(e.clientY-p.y)*.01));}
   p.x=e.clientX;p.y=e.clientY;if(pts.size===2){const [a,b]=[...pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)dist=Math.max(8,Math.min(60,dist*(pd/d)));pd=d;}});
  canvas.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(8,Math.min(60,dist*(1+e.deltaY*.001)));},{passive:false});
@@ -70,18 +73,22 @@ export function createScene(canvas){
   if(E_>0&&E_<1||(E_>=1&&F<=0&&stIdx<=1)){const ex=new THREE.Group();ex.add(box(3,.5,1.4,0x222222,0,.3,0),box(2.2,.8,1.5,0xf5a300,0,.9,0),box(.9,.9,.9,0x333333,.5,1.6,0));
    const arm=new THREE.Group();arm.position.set(-1,1.3,0);arm.add(box(2.8,.25,.3,0xf5a300,-1.4,0,0),box(.8,.6,.8,0x666666,-3,-.3,0));ex.add(arm);ex.position.set(-fw/2-4.8,0,0);ex.rotation.y=0;g.add(ex);anims.push(t=>{arm.rotation.z=Math.sin(t/650)*.35+.25;});
    g.add(box(3.4,1.2,1.7,0xe8a317,fw/2+5.5,.9,-4),box(1,1,1.7,0x333,fw/2+7.4,.7,-4));}
-  // 2) foundations: blinding, rebar mesh, formwork, concrete pour, mixer truck (rotating drum)
-  if(F>0){g.add(box(fw+.6,.12,fd+.6,0x8a8a8a,0,.14,0));
-   if(F<.9){for(let i=0;i<=9;i++)g.add(box(fw,.04,.04,0x7a3b2e,0,.34,-fd/2+i*fd/9));for(let i=0;i<=12;i++)g.add(box(.04,.04,fd,0x7a3b2e,-fw/2+i*fw/12,.38,0));
-    for(const [w,d,x,z] of [[fw+.8,.08,0,-fd/2-.3],[fw+.8,.08,0,fd/2+.3],[.08,fd+.8,-fw/2-.3,0],[.08,fd+.8,fw/2+.3,0]])g.add(box(w,.6,d,0xb88a4a,x,.45,z));}
-   const pour=.08+.38*c01((F-.45)/.55);g.add(box(fw+.5,pour,fd+.5,0xa8a8a8,0,.12+pour/2,0));}
-  if((F>0&&F<1)||(S_>0&&S_<1)){const mx=new THREE.Group();const drum=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,2.6,12),M(0xe5e7eb));drum.rotation.z=Math.PI/2.4;drum.position.set(-.3,1.7,0);mx.add(box(4.2,.6,1.8,0x2563eb,0,.7,0),box(1.2,1.2,1.7,0x1d4ed8,2.1,1.3,0),drum);mx.position.set(-fw/2-5.5,0,fd/2+2);g.add(mx);anims.push(t=>{drum.rotation.y=t/400;});}
-  // 3) structure: columns and slabs rising floor by floor, rebar stubs and slab formwork on the working floor
-  const lv=S_*floors;
-  if(S_>0||B>0){for(let i=0;i<floors;i++){const a=c01(lv-i);if(a<=0)continue;const y0=.5+i*fh;
-    for(const [x,z] of [[-fw/2,-fd/2],[fw/2,-fd/2],[-fw/2,fd/2],[fw/2,fd/2],[0,-fd/2],[0,fd/2],[-fw/2,0],[fw/2,0]])g.add(box(.35,fh*a,.35,0x9b9b9b,x,y0+fh*a/2,z));
-    if(a>=.99)g.add(box(fw+.4,.25,fd+.4,0xaaaaaa,0,y0+fh,0));
-    else if(a>.5){g.add(box(fw+.4,.1,fd+.4,0xb88a4a,0,y0+fh*a+.05,0));for(const [x,z] of [[-fw/2,-fd/2],[fw/2,-fd/2],[-fw/2,fd/2],[fw/2,fd/2]])g.add(box(.05,.9,.05,0x7a3b2e,x,y0+fh*a+.5,z));}}}
+  // 2) foundations: blinding, rebar mesh + formwork (prep), concrete pour, wet curing; element-driven
+  const els=(ex&&ex.els)||[];const elOf=(k,fl)=>els.find(e=>e.kind===k&&(fl==null||e.fl===fl));
+  const fe=elOf('found');const Ff=fe?fe.loc:F;
+  if(F>0||fe&&fe.state!=='notstarted'||Ff>0){g.add(box(fw+.6,.12,fd+.6,0x8a8a8a,0,.14,0));
+   if(Ff<.65){const pr=c01(Ff/.45);for(let i=0;i<=9;i++)g.add(box(fw*pr,.04,.04,0x7a3b2e,-fw/2*(1-pr),.34,-fd/2+i*fd/9));for(let i=0;i<=12;i++)g.add(box(.04,.04,fd*pr,0x7a3b2e,-fw/2+i*fw/12,.38,-fd/2*(1-pr)));
+    if(Ff>.1)for(const [w,d,x,z] of [[fw+.8,.08,0,-fd/2-.3],[fw+.8,.08,0,fd/2+.3],[.08,fd+.8,-fw/2-.3,0],[.08,fd+.8,fw/2+.3,0]])g.add(box(w,.6,d,0xb88a4a,x,.45,z));}
+   const pour=.08+.38*c01((Ff-.45)/.2);if(Ff>=.45)g.add(box(fw+.5,pour,fd+.5,Ff<1?0x8d8d8d:0xa8a8a8,0,.12+pour/2,0));}
+  if((Ff>.45&&Ff<.7)||(elOf('slab')&&els.some(e=>e.kind!=='found'&&e.state==='pouring'))){const mx=new THREE.Group();const drum=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,2.6,12),M(0xe5e7eb));drum.rotation.z=Math.PI/2.4;drum.position.set(-.3,1.7,0);mx.add(box(4.2,.6,1.8,0x2563eb,0,.7,0),box(1.2,1.2,1.7,0x1d4ed8,2.1,1.3,0),drum);mx.position.set(-fw/2-5.5,0,fd/2+2);g.add(mx);anims.push(t=>{drum.rotation.y=t/400;});}
+  // 3) structure per floor: column cage + formwork -> pour -> cure; slab deck formwork + rebar -> pour -> cure
+  for(let i=0;i<floors;i++){const ce=elOf('col',i),se=elOf('slab',i);
+   const cl=ce?ce.loc:(()=>{const a=c01(S_*floors-i);return a;})(),sl=se?se.loc:(()=>{const a=c01(S_*floors-i);return a>=.99?1:0;})();
+   if(cl<=0&&sl<=0)continue;const y0=.5+i*fh;const cp=[[-fw/2,-fd/2],[fw/2,-fd/2],[-fw/2,fd/2],[fw/2,fd/2],[0,-fd/2],[0,fd/2],[-fw/2,0],[fw/2,0]];
+   if(cl<.45){const h=fh*c01(cl/.45);for(const [x,z] of cp){g.add(box(.1,h,.1,0x7a3b2e,x-.1,y0+h/2,z-.1),box(.1,h,.1,0x7a3b2e,x+.1,y0+h/2,z+.1));g.add(box(.5,h,.5,0xb88a4a,x,y0+h/2,z,{transparent:true,opacity:.35}));}}
+   else{const h=fh*(cl<.65?c01((cl-.45)/.2):1);for(const [x,z] of cp)g.add(box(.35,h,.35,cl<1?0x8a8a8a:0x9b9b9b,x,y0+h/2,z));}
+   if(sl>0){const ty=y0+fh;if(sl<.45){g.add(box(fw+.4,.1,fd+.4,0xb88a4a,0,ty-.08,0));const pr=c01(sl/.45);for(let k=0;k<=8;k++)g.add(box(fw*pr,.04,.04,0x7a3b2e,-fw/2*(1-pr),ty+.06,-fd/2+k*fd/8));for(let k=0;k<=10;k++)g.add(box(.04,.04,fd*pr,0x7a3b2e,-fw/2+k*fw/10,ty+.1,-fd/2*(1-pr)));}
+    else{const th=.25*(sl<.65?c01((sl-.45)/.2):1);g.add(box(fw+.4,th+.001,fd+.4,sl<1?0x8d8d8d:0xaaaaaa,0,ty-.1+th/2,0));}}}
   // 4) brick masonry rising, brick pallets
   if(B>0){const bl=B*floors;for(let i=0;i<floors;i++){const a=c01(bl-i);if(a<=0)continue;const y0=.5+i*fh;const wc=P>0?0xd8b48a:0xb5651d;
     g.add(box(fw,fh*a,.25,wc,0,y0+fh*a/2,-fd/2),box(fw,fh*a,.25,wc,0,y0+fh*a/2,fd/2),box(.25,fh*a,fd,wc,-fw/2,y0+fh*a/2,0),box(.25,fh*a,fd,wc,fw/2,y0+fh*a/2,0));}}
@@ -117,6 +124,13 @@ export function createScene(canvas){
   if(hasCrane&&S_>0&&FA<.9){const cr=new THREE.Group();cr.add(box(.5,.5+floors*fh+4,.5,0xf5c518,0,(floors*fh+4.5)/2,0));const arm=new THREE.Group();arm.position.y=floors*fh+4.5;arm.add(box(12,.4,.4,0xf5c518,2,0,0),box(.3,2,.3,0x888888,6,-1,0),box(1.2,.7,1,0x444,-3,.4,0));cr.add(arm);cr.position.set(-8,0,6);g.add(cr);crane=arm;}
   // workers: crews by stage, painters in white during plaster
   const wk=H>=1?3:Math.min(9,2+Math.round(any*1.2));for(let i=0;i<wk;i++){const col=(P>0&&P<1)?(i%2?0xffffff:0x2b6cb0):[0xe35a00,0x2b6cb0,0x2f855a][i%3];const p=person(col,-6+Math.random()*12,-6+Math.random()*12);g.add(p);walkers.push(p);}
+  // interactive pick volumes and state markers
+  g.userData.pick=[];for(const e of els){let pm=null;
+   if(e.kind==='found')pm=box(fw+.8,.8,fd+.8,0xffffff,0,.4,0);else if(e.kind==='slab')pm=box(fw+.5,.5,fd+.5,0xffffff,0,.5+(e.fl+1)*fh-.05,0);else pm=box(1,fh,1,0xffffff,e.fl%2?fw/2:-fw/2,.5+e.fl*fh+fh/2,e.fl%2?-fd/2:fd/2);
+   const sel=ex&&ex.sel===e.key;pm.material=new THREE.MeshBasicMaterial({color:e.state==='ready'?0xfacc15:0x38bdf8,transparent:true,opacity:sel?.35:(e.state==='ready'?.28:0),depthWrite:false});pm.castShadow=false;pm.userData.pickKey=e.key;g.add(pm);g.userData.pick.push(pm);
+   if(e.state==='ready')anims.push(t=>{pm.material.opacity=.15+.2*(.5+.5*Math.sin(t/260));});
+   if(e.cur||e.state==='ready'||sel){const txt=e.state==='ready'?'جاهز للصب - اضغط':e.state==='curing'?'معالجة '+(e.left).toFixed(1)+'أ':e.state==='pouring'?'صب '+(e.left).toFixed(1)+'أ':e.state==='preparing'?'تجهيز '+(e.left).toFixed(1)+'أ':'الطاقم هيبدأ';
+    const sp=label(txt,e.state==='ready'?'#facc15':e.state==='done'?'#4ade80':'#e2e8f0');const pos=pm.position;sp.position.set(pos.x,pos.y+(e.kind==='found'?1.6:e.kind==='slab'?1.2:1.6),pos.z+(e.kind==='col'?0:0));g.add(sp);anims.push(t=>{sp.position.y=pos.y+(e.kind==='found'?1.6:1.3)+Math.sin(t/400+e.c0*9)*.12;});}}
   hq(g,ex,-20,-3,'c');
   tgt.set(ex&&ex.lv>=1?-3:0,Math.max(2,floors*fh*.45)+(ex&&ex.lv>=3?2:0),0);dist=(floors>3?36:26)+(ex?ex.lv*2.5:0);
  }
@@ -187,5 +201,5 @@ export function createScene(canvas){
  const clamp01=x=>Math.max(0,Math.min(1,x));
  function render(t){resize();place();for(const f of anims)f(t);if(crane)crane.rotation.y=Math.sin(t/3000)*.8;for(const p of walkers){const w=p.userData.walk;w.t+=.01;p.position.x=w.x+Math.sin(w.t)*1.2;p.position.z=w.z+Math.cos(w.t*.8)*.8;p.rotation.y=w.t;}r.render(sc,cam);}
  let raf=0;function loop(t){render(t);raf=requestAnimationFrame(loop);}
- return {site:(...a)=>{clear();site(...a);},resto:(...a)=>{clear();resto(...a);},start(){cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);},stop(){cancelAnimationFrame(raf);},shot(){render(0);return canvas.toDataURL('image/png');},setView(a,e,d){az=a;el=e;dist=d;}};
-}
+ return {site:(...a)=>{clear();site(...a);},resto:(...a)=>{clear();resto(...a);},start(){cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);},stop(){cancelAnimationFrame(raf);},shot(){render(0);return canvas.toDataURL('image/png');},setView(a,e,d){az=a;el=e;dist=d;},onPick(f){onPick=f;}};
+                                                                                                                                                     }
