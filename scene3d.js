@@ -50,7 +50,7 @@ export function createScene(canvas){
  // ---- contracting: building grows with progress (0..1) and stage index
   function site(ph,floors,hasCrane,stIdx,ex){
   const g=dyn;const c01=clamp01;
-  const E_=c01(ph.exc||0),F=c01(ph.found||0),S_=c01(ph.struct||0),B=c01(ph.brick||0),P=c01(ph.fin||0),FA=c01(ph.facade!=null?ph.facade:P),H=c01(ph.handover||0);
+  let E_=c01(ph.exc||0),F=c01(ph.found||0),S_=c01(ph.struct||0),B=c01(ph.brick||0),P=c01(ph.fin||0),FA=c01(ph.facade!=null?ph.facade:P),H=c01(ph.handover||0);
   const any=E_+F+S_+B+P+FA+H;const fw=floors>3?9:8,fd=6,fh=2.4;const built=B>=1&&P>=1;
   // plot, fence, gate
   g.add(box(28,.1,24,0xa89a72,0,.05,0));
@@ -76,6 +76,9 @@ export function createScene(canvas){
   // 2) foundations: blinding, rebar mesh + formwork (prep), concrete pour, wet curing; element-driven
   const els=(ex&&ex.els)||[];const elOf=(k,fl)=>els.find(e=>e.kind===k&&(fl==null||e.fl===fl));
   const fe=elOf('found');const Ff=fe?fe.loc:F;
+  const avg=k=>{const a=els.filter(e=>e.kind===k);return a.length?a.reduce((x,e)=>x+e.loc,0)/a.length:null;};
+  {const b=avg('wall'),pl_=avg('plaster'),fa_=avg('facade'),h_=avg('handover');if(b!=null)B=b;if(pl_!=null)P=pl_;if(fa_!=null)FA=fa_;if(h_!=null)H=h_;}
+  const wl=i=>{const e=elOf('wall',i);return e?e.loc:c01(B*floors-i);};const pll=i=>{const e=elOf('plaster',i);return e?e.loc:c01(P*floors-i);};
   if(F>0||fe&&fe.state!=='notstarted'||Ff>0){g.add(box(fw+.6,.12,fd+.6,0x8a8a8a,0,.14,0));
    if(Ff<.65){const pr=c01(Ff/.45);for(let i=0;i<=9;i++)g.add(box(fw*pr,.04,.04,0x7a3b2e,-fw/2*(1-pr),.34,-fd/2+i*fd/9));for(let i=0;i<=12;i++)g.add(box(.04,.04,fd*pr,0x7a3b2e,-fw/2+i*fw/12,.38,-fd/2*(1-pr)));
     if(Ff>.1)for(const [w,d,x,z] of [[fw+.8,.08,0,-fd/2-.3],[fw+.8,.08,0,fd/2+.3],[.08,fd+.8,-fw/2-.3,0],[.08,fd+.8,fw/2+.3,0]])g.add(box(w,.6,d,0xb88a4a,x,.45,z));}
@@ -90,11 +93,11 @@ export function createScene(canvas){
    if(sl>0){const ty=y0+fh;if(sl<.45){g.add(box(fw+.4,.1,fd+.4,0xb88a4a,0,ty-.08,0));const pr=c01(sl/.45);for(let k=0;k<=8;k++)g.add(box(fw*pr,.04,.04,0x7a3b2e,-fw/2*(1-pr),ty+.06,-fd/2+k*fd/8));for(let k=0;k<=10;k++)g.add(box(.04,.04,fd*pr,0x7a3b2e,-fw/2+k*fw/10,ty+.1,-fd/2*(1-pr)));}
     else{const th=.25*(sl<.65?c01((sl-.45)/.2):1);g.add(box(fw+.4,th+.001,fd+.4,sl<1?0x8d8d8d:0xaaaaaa,0,ty-.1+th/2,0));}}}
   // 4) brick masonry rising, brick pallets
-  if(B>0){const bl=B*floors;for(let i=0;i<floors;i++){const a=c01(bl-i);if(a<=0)continue;const y0=.5+i*fh;const wc=P>0?0xd8b48a:0xb5651d;
+  if(B>0){for(let i=0;i<floors;i++){const a=wl(i);if(a<=0)continue;const y0=.5+i*fh;const wc=P>0?0xd8b48a:0xb5651d;
     g.add(box(fw,fh*a,.25,wc,0,y0+fh*a/2,-fd/2),box(fw,fh*a,.25,wc,0,y0+fh*a/2,fd/2),box(.25,fh*a,fd,wc,-fw/2,y0+fh*a/2,0),box(.25,fh*a,fd,wc,fw/2,y0+fh*a/2,0));}}
   if(S_>=1||B>0){if(B<1){for(let i=0;i<4;i++)g.add(box(1.2,.7,.9,0xb5651d,-fw/2-3,.4+.01,-3+i*1.1),box(1.2,.04,.9,0x777,-fw/2-3,.78,-3+i*1.1));}}
   // 5) plaster and finishing: cream coat floor by floor, windows, door, painters
-  if(P>0){const pl=P*floors;for(let i=0;i<floors;i++){const a=c01(pl-i);if(a<=0)continue;const y0=.5+i*fh;
+  if(P>0){for(let i=0;i<floors;i++){const a=pll(i);if(a<=0)continue;const y0=.5+i*fh;
     g.add(box(fw+.08,fh*a,.3,0xf1e6d0,0,y0+fh*a/2,fd/2+.02),box(fw+.08,fh*a,.3,0xf1e6d0,0,y0+fh*a/2,-fd/2-.02),box(.3,fh*a,fd+.08,0xf1e6d0,fw/2+.02,y0+fh*a/2,0),box(.3,fh*a,fd+.08,0xf1e6d0,-fw/2-.02,y0+fh*a/2,0));
     if(a>.6&&P>.4)for(let k=-2;k<=2;k++)g.add(box(.9,1,.05,0x4a90c2,k*1.5,y0+1.4,fd/2+.2,{metalness:.5,roughness:.2}));}
    if(P>.8)g.add(box(1.2,2,.08,0x5a3a20,0,1.5,fd/2+.2));
@@ -125,12 +128,25 @@ export function createScene(canvas){
   // workers: crews by stage, painters in white during plaster
   const wk=H>=1?3:Math.min(9,2+Math.round(any*1.2));for(let i=0;i<wk;i++){const col=(P>0&&P<1)?(i%2?0xffffff:0x2b6cb0):[0xe35a00,0x2b6cb0,0x2f855a][i%3];const p=person(col,-6+Math.random()*12,-6+Math.random()*12);g.add(p);walkers.push(p);}
   // interactive pick volumes and state markers
-  g.userData.pick=[];for(const e of els){let pm=null;
-   if(e.kind==='found')pm=box(fw+.8,.8,fd+.8,0xffffff,0,.4,0);else if(e.kind==='slab')pm=box(fw+.5,.5,fd+.5,0xffffff,0,.5+(e.fl+1)*fh-.05,0);else pm=box(1,fh,1,0xffffff,e.fl%2?fw/2:-fw/2,.5+e.fl*fh+fh/2,e.fl%2?-fd/2:fd/2);
+  g.userData.pick=[];const stN=ex&&ex.stage!=null?ex.stage:stIdx;
+  const KW={found:['صب','معالجة'],col:['صب','معالجة'],slab:['صب','معالجة']};
+  for(const e of els){if(e.si!==stN&&e.state!=='ready')continue;let pm=null,ly=1.6;
+   if(e.kind==='found'){pm=box(fw+.8,.8,fd+.8,0xffffff,0,.4,0);ly=1.6;}
+   else if(e.kind==='slab'){pm=box(fw+.5,.5,fd+.5,0xffffff,0,.5+(e.fl+1)*fh-.05,0);ly=1.2;}
+   else if(e.kind==='col'){pm=box(1,fh,1,0xffffff,e.fl%2?fw/2:-fw/2,.5+e.fl*fh+fh/2,e.fl%2?-fd/2:fd/2);ly=1.6;}
+   else if(e.kind==='wall'||e.kind==='plaster'){pm=box(fw+.5,fh*.92,fd+.5,0xffffff,0,.5+e.fl*fh+fh/2,0);ly=fh/2+.9;}
+   else if(e.kind==='facade'){pm=box(fw+1,floors*fh,.7,0xffffff,0,.5+floors*fh/2,fd/2+.6);ly=floors*fh/2+.8;}
+   else if(e.kind==='handover'){pm=box(3.6,2.6,2.4,0xffffff,0,1.5,fd/2+1.8);ly=2.2;}
+   if(!pm)continue;
    const sel=ex&&ex.sel===e.key;pm.material=new THREE.MeshBasicMaterial({color:e.state==='ready'?0xfacc15:0x38bdf8,transparent:true,opacity:sel?.35:(e.state==='ready'?.28:0),depthWrite:false});pm.castShadow=false;pm.userData.pickKey=e.key;g.add(pm);g.userData.pick.push(pm);
    if(e.state==='ready')anims.push(t=>{pm.material.opacity=.15+.2*(.5+.5*Math.sin(t/260));});
-   if(e.cur||e.state==='ready'||sel){const txt=e.state==='ready'?'جاهز للصب - اضغط':e.state==='curing'?'معالجة '+(e.left).toFixed(1)+'أ':e.state==='pouring'?'صب '+(e.left).toFixed(1)+'أ':e.state==='preparing'?'تجهيز '+(e.left).toFixed(1)+'أ':'الطاقم هيبدأ';
-    const sp=label(txt,e.state==='ready'?'#facc15':e.state==='done'?'#4ade80':'#e2e8f0');const pos=pm.position;sp.position.set(pos.x,pos.y+(e.kind==='found'?1.6:e.kind==='slab'?1.2:1.6),pos.z+(e.kind==='col'?0:0));g.add(sp);anims.push(t=>{sp.position.y=pos.y+(e.kind==='found'?1.6:1.3)+Math.sin(t/400+e.c0*9)*.12;});}}
+   const mat=(e.kind==='found'||e.kind==='col'||e.kind==='slab');
+   if(e.cur||e.state==='ready'||sel){const w=e.left.toFixed(1)+'أ';const txt=e.state==='ready'?(e.kind==='handover'?'جاهز للتسليم - اضغط':'جاهز للصب - اضغط'):e.state==='curing'?(mat?'معالجة ':'تجفيف ')+w:e.state==='pouring'?(mat?'صب ':'تنفيذ ')+w:e.state==='preparing'?'تجهيز '+w:'الطاقم هيبدأ';
+    const sp=label(txt,e.state==='ready'?'#facc15':e.state==='done'?'#4ade80':'#e2e8f0');const pos=pm.position;sp.position.set(pos.x,pos.y+ly,pos.z);g.add(sp);anims.push(t=>{sp.position.y=pos.y+ly+Math.sin(t/400+e.c0*9)*.12;});}}
+  // yard hotspots: equipment (site cabin), stock (material piles), payments board
+  for(const [key,x,y,z,w,h,d,txt,col] of [['eq',-12,1.3,7,4.4,2.6,2.6,'المعدات','#93c5fd'],['stock',-6,.7,-8.5,9,1.6,2.6,'المخزن','#fcd34d'],['pay',13.4,1.3,-3,1.6,2.6,5.2,'المستخلصات','#86efac']]){
+   const pm=box(w,h,d,0xffffff,x,y,z);const sel=ex&&ex.sel===key;pm.material=new THREE.MeshBasicMaterial({color:0x38bdf8,transparent:true,opacity:sel?.3:0,depthWrite:false});pm.castShadow=false;pm.userData.pickKey=key;g.add(pm);g.userData.pick.push(pm);
+   const sp=label(txt,col);sp.scale.set(3.4,.92,1);sp.position.set(x,y+(key==='pay'?2.7:key==='stock'?1.9:2.5),z);g.add(sp);}
   hq(g,ex,-20,-3,'c');
   tgt.set(ex&&ex.lv>=1?-3:0,Math.max(2,floors*fh*.45)+(ex&&ex.lv>=3?2:0),0);dist=(floors>3?36:26)+(ex?ex.lv*2.5:0);
  }
@@ -202,4 +218,4 @@ export function createScene(canvas){
  function render(t){resize();place();for(const f of anims)f(t);if(crane)crane.rotation.y=Math.sin(t/3000)*.8;for(const p of walkers){const w=p.userData.walk;w.t+=.01;p.position.x=w.x+Math.sin(w.t)*1.2;p.position.z=w.z+Math.cos(w.t*.8)*.8;p.rotation.y=w.t;}r.render(sc,cam);}
  let raf=0;function loop(t){render(t);raf=requestAnimationFrame(loop);}
  return {site:(...a)=>{clear();site(...a);},resto:(...a)=>{clear();resto(...a);},start(){cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);},stop(){cancelAnimationFrame(raf);},shot(){render(0);return canvas.toDataURL('image/png');},setView(a,e,d){az=a;el=e;dist=d;},onPick(f){onPick=f;}};
-                                                                                                                                                     }
+            }
