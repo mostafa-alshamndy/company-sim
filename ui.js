@@ -2,8 +2,10 @@ import * as E from './engine.js';
 import { SECTORS } from './packs.js';
 import PRICES from './prices.json' with {type:'json'};
 import { createScene } from './scene3d.js';
+import * as UP from './updater.js';
 const $=s=>document.querySelector(s);const fmt=E.fmt;
 const KEY='companySimSave1';let S=null,tab='home',sel=null,scene=null,sceneKey='',wiz={sector:'contracting',cap:1,staff:null,name:''};
+let upd={phase:'idle',msg:'',info:null};
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function save(){if(S)localStorage.setItem(KEY,JSON.stringify(S));}
 function load(){try{return JSON.parse(localStorage.getItem(KEY));}catch(e){return null;}}
@@ -24,7 +26,13 @@ const actions={
  equip(id){toast(E.buyEquip(S,id)||'تم الشراء');save();draw();},
  proj(id){sel=id;tab='work';draw();},
  tutok(){S.tut=1;save();draw();},
- restart(){if(confirm('تبدأ شركة جديدة؟ بيانات الشركة الحالية هتتمسح.')){localStorage.removeItem(KEY);S=null;draw();}}
+ restart(){if(confirm('تبدأ شركة جديدة؟ بيانات الشركة الحالية هتتمسح.')){localStorage.removeItem(KEY);S=null;draw();}},
+ async upd(){upd={phase:'checking',msg:UP.phaseMsg('checking'),info:null};draw();
+  try{const info=await UP.checkForUpdate((ph,d)=>{upd.phase=ph;upd.msg=UP.phaseMsg(ph,d);draw();});upd.info=info;if(!info){upd.phase='uptodate';upd.msg=UP.phaseMsg('uptodate');}}
+  catch(e){upd.phase='error';upd.msg='تعذر الفحص: '+((e&&e.message)||e);}draw();},
+ async updGo(){if(!upd.info)return;
+  try{await UP.downloadAndInstall(upd.info,(ph,d)=>{upd.phase=ph;upd.msg=UP.phaseMsg(ph,d);draw();});}
+  catch(e){upd.phase='error';upd.msg='فشل التحديث: '+((e&&e.message)||e);}draw();}
 };
 window.A=(k,...a)=>actions[k](...a);
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600);}
@@ -44,6 +52,7 @@ function home(){const R=S.weekRep;return `${S.tut?'':`<div class="card ev"><h3>�
  <div class=card><h3>مشاريع شغالة: ${S.projects.length}</h3>${S.projects.map(p=>`<div class=line onclick="A('proj',${p.id})"><span>${E.typeOf(S,p.type).name} · ${esc(p.client)}</span><b>${Math.round(E.stageProgress(S,p)*100)}%</b></div>`).join('')||'<p class=mut>لا يوجد شغل. قدّم عروض في صفحة العقود.</p>'}</div>
  <div class=card><h3>المستشار</h3>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div>
  ${R?`<div class=card><h3>آخر أسبوع (${R.week})</h3>${R.notes.map(n=>`<p>• ${esc(n)}</p>`).join('')}</div>`:''}
+ ${UP.isNativeApp()?`<div class=card><h3>🔄 تحديث التطبيق</h3><p class="${upd.phase==='error'?'neg':'mut'}">${esc(upd.msg||'اتأكد إنك على آخر نسخة بضغطة واحدة. تقدمك محفوظ بعد أي تحديث.')}</p>${upd.phase==='available'?'<button class=big onclick="A(\'updGo\')">⬇️ حمّل وثبّت النسخة الجديدة</button>':`<button onclick="A('upd')">🔍 فحص التحديثات</button>`}</div>`:''}
  <button class=big onclick="A('next')">⏭ قدّم أسبوع</button>`;}
 function offers(){const P=E.pack(S);return `<div class=card><h3>عقود وطلبات متاحة</h3><p class=mut>اكتب سعرك. التكلفة التقديرية محسوبة بأسعار السوق الحالية وتشمل أجور الطاقم طوال مدة التنفيذ. الهامش المقترح 15-30% يغطي المخاطر والتمويل؛ في الركود المنافسون بيخفضوا أسعارهم وفي الانتعاش بيزيدوها.</p></div>`+(S.offers.map(o=>{const t=E.typeOf(S,o.type);const b=S.bids[o.id];return `<div class=card><b>${t.name}</b> <small>${esc(o.client)}</small><div class=line><span>ميزانية العميل</span><b>${fmt(o.budget)}</b></div><div class=line><span>التكلفة التقديرية</span><b>${fmt(o.fair)}</b></div><div class=line><span>مواد / أجور ومصاريف</span><small>${fmt(E.fairBreakdown(S,t).mats)} / ${fmt(E.fairBreakdown(S,t).labor)}</small></div><div class=line><span>السعر المقترح (هامش 15-30%)</span><b>${fmt(Math.round(o.fair*1.15/1000)*1000)} - ${fmt(Math.round(o.fair*1.3/1000)*1000)}</b></div><div class=line><span>المدة المطلوبة</span><b>${o.deadline} أسبوع</b></div><div class=line><span>مراحل</span><small>${t.stages.map(s=>s[0]).join(' ← ')}</small></div>${b?`<p class=ok>عرضك: ${fmt(b)}</p>`:''}<div class=row><input id="b${o.id}" inputmode=numeric value="${b||Math.round(o.fair*1.12/1000)*1000}"><button onclick="A('bid',${o.id})">قدّم</button></div></div>`;}).join('')||'<div class=card><p class=mut>مفيش عروض دلوقتي. قدّم أسبوع.</p></div>');}
 function work(){if(!S.projects.length&&!E.pack(S).walkin)return '<div class=card><p>مفيش مشروع.</p></div>';
