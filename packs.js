@@ -1,0 +1,33 @@
+// Sector packs: all sector-specific data lives here. The engine never mentions a sector.
+export const SECTORS = {
+contracting: {
+  id:'contracting', name:'مقاولات وإنشاءات', icon:'🏗️', capital:[500000,1000000,2000000],
+  roles:{ engineer:{name:'مهندس موقع',wage:3500,skill:3}, foreman:{name:'مقاول باطن / ملاحظ',wage:2800,skill:2}, worker:{name:'عامل',wage:1100,skill:1}, accountant:{name:'محاسب',wage:2500,skill:0}, driver:{name:'سائق / ونش',wage:1800,skill:1} },
+  startStaff:{engineer:1,foreman:1,worker:3,accountant:0,driver:0},
+  materials:['steel','cement','bricks','sand','finish'],
+  needRoles:['engineer','foreman','worker'],
+  equipment:[{id:'mixer',name:'خلاطة خرسانة',cost:60000,boost:0.10,upkeep:600},{id:'crane',name:'ونش',cost:250000,boost:0.25,upkeep:2500},{id:'scaffold',name:'سقالات',cost:90000,boost:0.12,upkeep:300}],
+  contractTypes:[
+   {id:'villa',name:'فيلا سكنية',size:1,stages:[['تجهيز الأرض',2,{sand:20}],['الأساسات',3,{steel:6,cement:25,sand:60}],['الهيكل الخرساني',5,{steel:14,cement:45,sand:90}],['المباني',4,{bricks:22,cement:15,sand:40}],['التشطيبات',6,{finish:60,cement:10}],['الواجهات',2,{finish:25}],['التسليم',1,{}]],baseCost:2400000,minRep:0},
+   {id:'shop',name:'محل تجاري',size:0.4,stages:[['تجهيز',1,{sand:5}],['الهيكل',2,{steel:3,cement:12,sand:20}],['المباني',2,{bricks:8,cement:6}],['التشطيبات',3,{finish:22}],['التسليم',1,{}]],baseCost:800000,minRep:0},
+   {id:'building',name:'عمارة سكنية',size:2.5,stages:[['تجهيز الأرض',3,{sand:40}],['الأساسات',4,{steel:20,cement:70,sand:120}],['الأدوار',9,{steel:45,cement:140,sand:200}],['المباني',6,{bricks:70,cement:40,sand:90}],['التشطيبات',8,{finish:170,cement:30}],['الواجهات',3,{finish:60}],['التسليم',1,{}]],baseCost:7500000,minRep:25}
+  ],
+  clients:['م. أحمد سليمان','شركة النيل للتطوير','الحاج رمضان','أ. هالة منصور','مستثمر خليجي'],
+  scene:'site', terms:{advance:0.15,retention:0.05}, overhead:4000, levelNames:['شركة ناشئة','مقاول معروف','مقاول كبير','مجموعة إنشائية']
+},
+restaurants: {
+  id:'restaurants', name:'مطاعم وكافيهات', icon:'🍽️', capital:[300000,600000,1200000],
+  roles:{ chef:{name:'شيف',wage:4000,skill:3}, cook:{name:'طباخ',wage:2200,skill:2}, waiter:{name:'ويتر',wage:1500,skill:1}, cashier:{name:'كاشير / محاسب',wage:2000,skill:0}, cleaner:{name:'عامل نظافة',wage:1200,skill:0} },
+  startStaff:{chef:1,cook:1,waiter:2,cashier:1,cleaner:0},
+  materials:['meat','chicken','veg','dry','pack'],
+  needRoles:['chef','cook','waiter'],
+  equipment:[{id:'oven',name:'فرن احترافي',cost:45000,boost:0.12,upkeep:300},{id:'fridge',name:'تلاجة عرض',cost:35000,boost:0.08,upkeep:250},{id:'pos',name:'نظام كاشير',cost:20000,boost:0.06,upkeep:150}],
+  contractTypes:[
+   {id:'party',name:'حفلة 60 فرد (كاترينج)',size:0.5,stages:[['تحضير',1,{veg:40,dry:30}],['الطهي',1,{meat:35,chicken:30,dry:15}],['التقديم',1,{pack:80}]],baseCost:45000,minRep:0},
+   {id:'wedding',name:'فرح 250 فرد',size:2,stages:[['حجز وتجهيز',1,{dry:60}],['تحضير',2,{veg:120,dry:90}],['الطهي',1,{meat:120,chicken:100}],['التقديم',1,{pack:300}]],baseCost:230000,minRep:20},
+   {id:'corp',name:'عقد وجبات شركة (شهري)',size:1.2,stages:[['تجهيز الاتفاق',1,{pack:100}],['التشغيل أسبوع 1',1,{chicken:70,dry:60,veg:50,pack:200}],['التشغيل أسبوع 2',1,{chicken:70,dry:60,veg:50,pack:200}],['التشغيل أسبوع 3',1,{chicken:70,dry:60,veg:50,pack:200}],['التسليم والتحصيل',1,{}]],baseCost:140000,minRep:10}
+  ],
+  clients:['شركة الدلتا','أ. منى فؤاد','عائلة الجوهري','بنك القاهرة','نادي الشروق'],
+  scene:'restaurant', terms:{advance:0.4,retention:0}, overhead:4500, levelNames:['مطعم جديد','مطعم معروف','علامة محلية','سلسلة مطاعم'],
+  walkin:{seats:24,avgCheck:160,turns:1.8,matPerCover:{chicken:0.12,meat:0.08,veg:0.15,dry:0.1,pack:1}}
+}};
