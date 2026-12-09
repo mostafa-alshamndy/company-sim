@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: npm i
+      - run: npm i @capacitor/core @capacitor/filesystem @capacitor-community/file-opener
+      - run: sed -i "s/BUILD_SHA='[^']*'/BUILD_SHA='$GITHUB_SHA'/" engine.js
       - run: mkdir -p site && npx esbuild ui.js --bundle --outfile=site/bundle.js --minify --loader:.json=json && cp index.html site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
