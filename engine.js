@@ -82,7 +82,8 @@ export function advance(s){
    if(!best||cb<best.cb)best={c,cb};}
   const myScore=b*(1-clamp(s.rep,0,100)/700);const oppScore=best.cb;
   if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({id:s.nid++,type:o.type,client:o.client,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
-   const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
+   const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
+   R.notes.push('دفعة مقدمة ('+Math.round(P.terms.advance*100)+'%): '+fmt(pr.advance)+'. المحتجز ('+Math.round(P.terms.retention*100)+'%): '+fmt(pr.ret)+' يُصرف عند الاستلام.');
    R.notes.push('سعرك = '+Math.round(b/o.fair*100)+'% من التكلفة العادلة؛ أقرب منافس عرض '+fmt(best.cb)+'.');
    if(b<o.fair*0.95)R.notes.push('السعر أقل من التكلفة المتوقعة، حذار الخسارة.');}
   else{best.c.w++;let why;
@@ -94,12 +95,17 @@ export function advance(s){
  let cap=capacity(s)*(s.sickWeeks>0?0.7:1);if(s.sickWeeks>0)s.sickWeeks--;let any=false;
  if(s.stopWeek>0){cap=0;s.stopWeek--;}
  for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,cap);cap-=r.used;any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
+  // weekly progress billing (مستخلص أسبوعي حسب المنفذ) — advance and retention stay outside the pool
+  {const pool=p.price-p.advance-p.ret;const frac=stageProgress(s,p);
+   const due=Math.min(Math.round((frac-(p.billed||0))*pool),p.price-p.paid-p.ret);
+   if(due>=1){s.cash+=due;p.paid+=due;p.billed=frac;R.rev+=due;(p.pays=p.pays||[]).push({week:s.week,amt:due});
+    R.notes.push('مستخلص '+t.name+' عن المنفذ هذا الأسبوع: '+fmt(due)+' (الإجمالي المحصّل '+fmt(p.paid)+' من '+fmt(p.price)+')');}
+   else if(r.eff<0.5)R.notes.push('لا دفعة من '+p.client+' هذا الأسبوع: الشغل متوقف ('+(p.stuck==='خامات'?'نقص خامات':'نقص عمالة')+') — العميل يدفع على المنفذ فقط.');}
   const st=t.stages[p.stage];
   while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){ // complete stage
-   const total=t.stages.reduce((a,x)=>a+x[1],0);const share=(p.price-p.advance-p.ret)*(st[1]/total)/(1-P.terms.advance*0)*1;
-   const pay=Math.min(share,p.price-p.paid-p.ret);s.cash+=pay;p.paid+=pay;R.rev+=pay;p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});
-   R.notes.push('مستخلص '+t.name+' / '+st[0]+': '+fmt(pay));p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
-  if(p.stage>=t.stages.length){s.cash+=p.ret;p.paid+=p.ret;R.rev+=p.ret;const late=Math.max(0,s.week-p.started+1-p.deadline);
+   p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});
+   R.notes.push('خلصت مرحلة: '+st[0]);p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
+  if(p.stage>=t.stages.length){s.cash+=p.ret;p.paid+=p.ret;R.rev+=p.ret;R.notes.push('تحصيل المحتجز (retention): '+fmt(p.ret));const late=Math.max(0,s.week-p.started+1-p.deadline);
    if(late>0){const pen=Math.min(p.price*0.1,p.price*0.01*late);s.cash-=pen;R.over+=pen;s.rep+=Math.max(-4,2-late*0.4);R.notes.push('تأخير '+late+' أسبوع، غرامة '+fmt(pen));s.dir.late++;}else s.rep+=4;
    p.finished=s.week;s.done.push(p);s.log.unshift('سلّمت: '+t.name);}
   }
