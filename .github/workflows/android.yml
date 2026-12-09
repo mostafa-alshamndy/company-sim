@@ -19,6 +19,19 @@ jobs:
       - run: sed -i "s/BUILD_SHA='[^']*'/BUILD_SHA='$GITHUB_SHA'/" engine.js
       - run: mkdir -p www && npx esbuild ui.js --bundle --outfile=www/bundle.js --minify --loader:.json=json && cp index.html www/
       - run: npx cap add android && npx cap sync android
+      - name: Pin the debug signing key
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$KS" | base64 -d > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null && echo "pinned debug key OK"
+          else
+            echo "no pinned key secret; a fresh debug key will be used"
+          fi
+      - name: Bump app version
+        run: sed -i -E "s/versionCode [0-9]+/versionCode 2/; s/versionName \"[^\"]*\"/versionName \"1.1\"/" android/app/build.gradle
       - name: Allow the app to install APK updates
         run: sed -i 's|</manifest>|    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>|' android/app/src/main/AndroidManifest.xml
       - name: Build APK
