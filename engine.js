@@ -63,6 +63,10 @@ function chunkList(t,p,si){const n=t.stages[si][0];const F=floorsOf(p);let L=nul
  if(/الأساس/.test(n)&&/الهيكل/.test(n)){L=[{k:'f',kind:'found',w:.4,gate:1}];for(let i=0;i<F;i++){L.push({k:'c'+i,kind:'col',fl:i,w:.33/F});L.push({k:'s'+i,kind:'slab',fl:i,w:.27/F,gate:1});}}
  else if(/الأساس/.test(n))L=[{k:'f',kind:'found',w:1,gate:1}];
  else if(/الهيكل|الأدوار/.test(n)){L=[];for(let i=0;i<F;i++){L.push({k:'c'+i,kind:'col',fl:i,w:.55/F});L.push({k:'s'+i,kind:'slab',fl:i,w:.45/F,gate:1});}}
+ else if(/المباني/.test(n)){L=[];for(let i=0;i<F;i++)L.push({k:'m'+i,kind:'wall',fl:i,w:1/F});}
+ else if(/المحارة|التشطيب/.test(n)){L=[];for(let i=0;i<F;i++)L.push({k:'p'+i,kind:'plaster',fl:i,w:1/F});}
+ else if(/الواجهات/.test(n))L=[{k:'fa',kind:'facade',w:1}];
+ else if(/الاستلام/.test(n))L=[{k:'h',kind:'handover',w:1,gate:1}];
  if(!L)return null;const tot=L.reduce((a,x)=>a+x.w,0);let c=0;for(const x of L){x.w/=tot;x.c0=c;c+=x.w;x.c1=c;x.si=si;x.key=si+':'+x.k;}return L;}
 export function elements(s,p){const t=typeOf(s,p.type);if(!t)return [];const out=[];
  t.stages.forEach((st,si)=>{const L=chunkList(t,p,si);if(!L)return;
@@ -80,6 +84,9 @@ export function elements(s,p){const t=typeOf(s,p.type);if(!t)return [];const out
 export function openGate(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!e)return 'العنصر مش موجود';if(e.state!=='ready')return 'العنصر لسه مش جاهز للصب';
  const lack=Object.keys(e.mats).filter(m=>(s.inv[m]||0)<e.mats[m]*.5);p.open=p.open||{};p.open[key]=1;return lack.length?'تم اعتماد الصب، بس الخامات ناقصة':null;}
 export const speedCost=(s,e)=>{const wg=wageWeek(s);return Math.round(wg*.35+e.weeks*wg*.08);};
+export function expedite(s,p,ci){const c=(p.claims||[])[ci];if(!c||c.paid)return 'المستخلص مش متاح';if(c.exp)return 'طلبت التعجيل قبل كده';if(c.due<=s.week+1)return 'المستخلص هيتصرف الأسبوع الجاي أصلًا';
+ const fee=Math.round(c.amt*.02);if(s.cash<fee+wageWeek(s)*1.5)return 'الكاش مش كفاية لرسوم التعجيل ('+fmt(fee)+')';s.cash-=fee;c.due-=1;c.exp=1;return null;}
+export const expediteFee=c=>Math.round(c.amt*.02);
 export function speedUp(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!e||!e.cur||e.state==='ready'||e.state==='done')return 'مفيش حاجة تتسرّع دلوقتي';
  p.sp=p.sp||{};if(p.sp[key])return 'سرّعت العنصر ده قبل كده';const wg=wageWeek(s);const cost=speedCost(s,e);
  if(s.cash<cost+wg*2.5)return 'الكاش مش كفاية للتسريع بأمان ('+fmt(cost)+')';
