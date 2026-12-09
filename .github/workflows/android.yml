@@ -12,14 +12,21 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 21}
       - run: npm i
+      - run: npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor-community/file-opener
+      - run: sed -i "s/BUILD_SHA='[^']*'/BUILD_SHA='$GITHUB_SHA'/" engine.js
       - run: mkdir -p www && npx esbuild ui.js --bundle --outfile=www/bundle.js --minify --loader:.json=json && cp index.html www/
-      - run: npm i @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && npx cap sync android
+      - run: npx cap add android && npx cap sync android
+      - name: Allow the app to install APK updates
+        run: sed -i 's|</manifest>|    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>|' android/app/src/main/AndroidManifest.xml
       - run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with: {name: from-zero-apk, path: android/app/build/outputs/apk/debug/app-debug.apk}
 
       - name: Publish APK to a stable release
         run: |
-          gh release create apk android/app/build/outputs/apk/debug/app-debug.apk --title "APK" --notes "Debug APK, refreshed on every push to main." --latest || gh release upload apk android/app/build/outputs/apk/debug/app-debug.apk --clobber
+          cd android/app/build/outputs/apk/debug
+          sha256sum app-debug.apk > app-debug.apk.sha256
+          cd "$GITHUB_WORKSPACE"
+          gh release create apk android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk.sha256 --title "APK" --notes "Debug APK, refreshed on every push to main." --latest || gh release upload apk android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk.sha256 --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
