@@ -59,6 +59,14 @@ export function bid(s,offerId,price){const o=s.offers.find(x=>x.id===offerId);if
  if(!s.bids[offerId]&&s.projects.length+Object.keys(s.bids).length>=maxProjects(s))return 'وصلت للحد الأقصى من المشاريع في مستواك ('+maxProjects(s)+')'; if(price>o.budget)return 'السعر أعلى من ميزانية العميل ('+fmt(o.budget)+')'; s.bids[offerId]=Math.round(price); 
  s.dir.bids++;const m=(price-o.fair)/o.fair;s.dir.risk=s.dir.risk*0.7+(-m)*0.3;if(m<-0.1)s.dir.low++;return null;}
 export function buy(s,m,q){if(q<=0)return 'الكمية غلط';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m)));if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.inv[m]+=q;return null;}
+export function deferCap(s){return Math.round(Math.max(50000,s.start*0.15));}
+export function billsOut(s){return (s.bills||[]).reduce((a,b)=>a+b.amt,0);}
+export function buyDeferred(s,m,q){if(q<=0)return 'الكمية غلط';if(s.deferBlock&&s.week<s.deferBlock)return 'المورد موقف البيع بالأجل لحد أسبوع '+s.deferBlock+' (تأخر سداد سابق).';
+ const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.05);
+ if(billsOut(s)+c>deferCap(s))return 'وصلت حد البيع بالأجل ('+fmt(deferCap(s))+'). سدد الفواتير القائمة الأول.';
+ s.inv[m]+=q;(s.bills=s.bills||[]).push({due:s.week+2,amt:c,mat:m,qty:q});
+ s.log.unshift('شراء بالأجل: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+5%) — السداد أسبوع '+(s.week+2));return null;}
+export function payBill(s,i){const b=(s.bills||[])[i];if(!b)return 'الفاتورة مش موجودة';if(b.amt>s.cash)return 'الكاش مش كفاية';s.cash-=b.amt;s.bills.splice(i,1);s.log.unshift('سداد مبكر لفاتورة مورد: '+fmt(b.amt));return null;}
 export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.cash)return 'الكاش مش كفاية';s.cash-=c;s.staff[r]++;(s.expAcc=s.expAcc||{})[r]=0;return null;}
 export function fire(s,r){const P=pack(s);if(s.staff[r]<=0)return 'مفيش حد';s.cash-=2*P.roles[r].wage/4.33;s.staff[r]--;s.morale=Math.max(5,morale(s)-8);return null;}
 
@@ -279,6 +287,11 @@ export function advance(s){
  // costs
  R.wages=wageWeek(s);s.cash-=R.wages;
  if(s.loan&&s.loan.bal>0){const it=Math.round(s.loan.bal*s.loan.rate);s.cash-=it;R.over=(R.over||0)+it;R.notes.push('فائدة القرض قصير الأجل: '+fmt(it)+' (رصيد القرض '+fmt(s.loan.bal)+').');}
+ // supplier deferred bills due this week — always collected (crisis path handles negative cash)
+ if(s.bills&&s.bills.length){const due=s.bills.filter(b=>b.due<=s.week);s.bills=s.bills.filter(b=>b.due>s.week);
+  for(const b of due){s.cash-=b.amt;R.mats=(R.mats||0)+b.amt;s.log.unshift('سداد فاتورة مورد آجلة: '+fmt(b.amt));
+   if(s.cash<0){s.rep-=2;s.deferBlock=s.week+8;R.notes.push('⚠️ سداد فاتورة آجلة '+fmt(b.amt)+' دخّلك في السالب — المورد وقف البيع بالأجل 8 أسابيع والسمعة -2.');}
+   else R.notes.push('سداد فاتورة مورد آجلة: '+fmt(b.amt)+'.');}}
  const idle=!any&&s.projects.length===0&&!P.walkin;if(idle){s.dir.idle++;s.rep-=0.1;R.notes.push('أسبوع بلا شغل.');}
  // quarterly taxes, insurance and license renewal — charged on what you actually collected
  s.taxAcc=(s.taxAcc||0)+R.rev;
@@ -383,6 +396,8 @@ export function catchUp(s,now){
    for(const m of ['meat','chicken','veg','fish']){const q=s.inv[m]||0;if(q>0){const spo=Math.round(q*0.02*10)/10;s.inv[m]=Math.max(0,q-spo);}}
    const rev=c*w.avgCheck*(1+(s.rep-20)/400);s.cash+=rev;A.paid+=rev;A.walk+=Math.round(c);}
   s.cash-=wg;A.wages+=wg;s.taxAcc=(s.taxAcc||0)+(A.paid-paid0);if(taxDue){s.cash-=taxDue;A.tax=(A.tax||0)+taxDue;s.taxAcc=0;}
+  // deferred supplier bills: offline pays only what the cash safely covers; the rest wait for you
+  if(s.bills&&s.bills.length){const keep=[];for(const b of s.bills){if(b.due<=s.week){if(s.cash-wg>=b.amt){s.cash-=b.amt;A.bills=(A.bills||0)+b.amt;}else keep.push(b);}else keep.push(b);}s.bills=keep;}
   {s.expAcc=s.expAcc||{};s.exp=s.exp||{};const busy2=any||!!P.walkin;
    if(busy2){for(const r of P.needRoles){if(s.staff[r]>0){s.expAcc[r]=(s.expAcc[r]||0)+1;
     if(s.expAcc[r]>=4&&expLvl(s,r)<5){s.exp[r]=expLvl(s,r)+1;s.expAcc[r]=0;}}}}
@@ -393,6 +408,7 @@ export function catchUp(s,now){
   if(!any&&!s.projects.length&&!P.walkin){break;}
  }
  s.offlineMode=false;s.rep=clamp(s.rep,0,100);
+ {const left=(s.bills||[]).filter(b=>b.due<=s.week).length;if(left)A.billsLeft=left;}
  // why did work stop? report the first stuck project
  const stuck=s.projects.find(p=>p.stuck);if(!A.stop&&stuck)A.stop='شغل '+typeOf(s,stuck.type).name+' واقف بسبب نقص '+stuck.stuck+' — محتاج شراء/تعيين منك.';
  if(!A.stop&&A.weeks<weeks)A.stop='مفيش شغل شغال — قدّم على عقود جديدة.';
