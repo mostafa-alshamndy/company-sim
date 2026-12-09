@@ -25,7 +25,13 @@ const actions={
  urgent(pid){const e=E.urgentInvoice(S,pid);toast(e||'اتقدم مستخلص عاجل، يُصرف الأسبوع الجاي');save();draw();},
  loan(){toast(E.takeLoan(S)||'تم القرض');save();draw();},repay(){toast(E.repayLoan(S)||'تم السداد');save();draw();},
  awayok(){S.away=null;save();draw();},celeok(){S.cele=[];save();draw();},
- ev(i){const m=E.resolveEvent(S,i);save();toast(m);draw();},
+ ev(i){const m=E.resolveEvent(S,i);save();toast(m);draw();groqTopup();},
+ groqKeySave(){const el=$('#groqKey');const v=((el&&el.value)||'').replace(/\s+/g,'');
+  if(!v)return toast('الصق المفتاح الأول في الخانة');
+  if(!v.startsWith('gsk_'))return toast('اللي اتلصق مش مفتاح Groq — المفتاح الصح بيبدأ بـ gsk_ (انسخه من console.groq.com ← API Keys)');
+  localStorage.setItem('groqKey',v);localStorage.removeItem('groqBad');toast('اتحفظ المفتاح على جهازك ✅ التوليد اللايف شغال');draw();},
+ groqKeyDel(){localStorage.removeItem('groqKey');toast('اتمسح المفتاح — اللعبة هترجع لبنك السيناريوهات المحلي');draw();},
+ async groqNow(){toast('بيولّد...');await groqTopup(true);},
  bid(id){const v=Number($('#b'+id).value.replace(/[^0-9]/g,''));const e=E.bid(S,id,v);if(e)toast(e);else toast('اتقدم العرض، يتحسم نهاية الأسبوع');save();draw();},
  buy(m){const q=Number($('#q'+m).value);const e=E.buy(S,m,q);toast(e||'تم الشراء');save();draw();},
  buyDef(m){const q=Number($('#q'+m).value);const e=E.buyDeferred(S,m,q);toast(e||'تم الشراء بالأجل — السداد بعد أسبوعين (+5%)');save();draw();},
@@ -217,7 +223,7 @@ function ai(){const pr=E.priorities(S),d=E.weekDigest(S),r=E.roi(S).slice(0,8);
  <div class=card><h3>مدير الذكاء الاصطناعي</h3>${E.directorNote(S).map(n=>`<p>• ${esc(n)}</p>`).join('')}<small>عروض بسعر منخفض: ${S.dir.low} · قرارات: ${S.dir.decisions} · تأخيرات: ${S.dir.late}</small></div>
  <div class=card><h3>المستشار</h3>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div>
  <div class=card><h3>✨ سيناريوهات الذكاء الاصطناعي</h3><p class=mut>اللعبة شغالة كاملة ببنك سيناريوهات محلي ضخم بيتجدد بالتناوب من غير تكرار، والذكاء الاصطناعي ده إضافة اختيارية مش شرط.</p><p class=mut>لو حابب سيناريوهات لايف (مجانًا عبر Groq): اعمل حساب مجاني على console.groq.com ← API Keys ← اعمل مفتاح وانسخه هنا.</p><p class=warn>⚠️ مهم: ده مفتاحك الشخصي المجاني من Groq — مش مفتاح مدفوع ومش مشترك مع حد. بيتخزن على جهازك بس (مش بيتحط في ملفات اللعبة ولا النسخة)، والطلبات بتروح من متصفحك لـ Groq مباشرة من غير أي وسيط. تقدر تمسحه من هنا أو تلغيه نهائيًا من console.groq.com في أي وقت. الذكاء الاصطناعي بيكتب نصوص المواقف فقط — الأرقام والميكانيكا دايمًا من المحرك المحلي.</p>
- ${localStorage.getItem('groqKey')?`<div class=line><span class=ok>✅ التوليد اللايف شغال${localStorage.getItem('groqBad')?' <b class=neg>(المفتاح مترفوض — جدده)</b>':''}</span><span><button onclick="A('groqNow')">ولّد دلوقتي</button> <button onclick="A('groqKeyDel')">امسح المفتاح</button></span></div>`:`<div class=row><input id=groqKey type=password dir=ltr placeholder="gsk_..." autocomplete=off><button onclick="A('groqKeySave')">احفظ المفتاح</button></div>`}</div>`;}
+ ${localStorage.getItem('groqKey')?`<div class=line><span class=ok>✅ التوليد اللايف شغال${localStorage.getItem('groqBad')?' <b class=neg>(المفتاح مترفوض — جدده)</b>':''}</span><span><button onclick="A('groqNow')">ولّد دلوقتي</button> <button onclick="A('groqKeyDel')">امسح المفتاح</button></span></div>`:`<div class=row><input id=groqKey type=text dir=ltr placeholder="gsk_..." autocomplete=off spellcheck=false style="font-family:monospace;letter-spacing:.5px"><button onclick="A('groqKeySave')">احفظ المفتاح</button></div>`}</div>`;}
 function rep(){return `<div class=card><h3>السجل</h3>${S.log.slice(0,25).map(l=>`<p>• ${esc(l)}</p>`).join('')||'<p class=mut>لسه</p>'}</div><button class=big onclick="A('restart')">ابدأ شركة جديدة</button>`;}
 function res(){const R=E.resOf(S);return `<div class=card><h3>🔬 البحث والتطوير</h3><div class=line><span>نقاط البحث المتاحة</span><b>${R.pts}</b></div><p class=mut>بتكسب نقاط بحث مع كل تسليم مشروع (على قد حجمه) ومع كل ترقية لمستوى الشركة. اصرفها على تحسينات دائمة لشركتك.</p></div>`+Object.entries(E.RES_B).map(([id,B])=>{const lvl=E.resLvl(S,id);const cost=lvl<E.RES_MAX?E.RES_COST[lvl]:null;
  return `<div class=card><div class=line><span>${B.icon} <b>${B.name}</b></span><b style="color:#f59e0b">${'●'.repeat(lvl)}${'○'.repeat(E.RES_MAX-lvl)}</b></div><p class=mut>${B.desc}</p>${cost?`<button class=big onclick="A('res','${id}')" ${R.pts<cost?'disabled':''}>بحث مستوى ${lvl+1} — ${cost} نقاط</button>`:'<p class=ok>اكتمل البحث ✅</p>'}</div>`;}).join('');}
