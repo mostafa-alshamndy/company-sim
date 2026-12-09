@@ -46,6 +46,14 @@ export function spawnOffers(s){
   const fc=fairCost(s,t);const client=pick(s,P.clients);
   s.offers.push({id:s.nid++,type:t.id,client,budget:Math.round(fc*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
 }
+
+// ---- restaurant tables: real seats, built with a delay, paid on tap
+export const TABLE_COST=25000,TABLE_MAX=4;
+export const seatsOf=s=>{const w=pack(s).walkin;return w?w.seats+2*(s.xt||0):0;};
+export function buildTable(s){const w=pack(s).walkin;if(!w)return 'مفيش صالة';const pend=(s.builds||[]).length;if((s.xt||0)+pend>=TABLE_MAX)return 'وصلت لأقصى عدد طاولات إضافية ('+TABLE_MAX+')';
+ if(s.cash<TABLE_COST+wageWeek(s)*2.5)return 'الكاش مش كفاية بأمان ('+fmt(TABLE_COST)+')';s.cash-=TABLE_COST;(s.builds=s.builds||[]).push({kind:'table',due:s.week+1});return null;}
+export function tickBuilds(s){if(!s.builds||!s.builds.length)return;const rest=[];for(const b of s.builds){if(b.due<=s.week){if(b.kind==='table')s.xt=(s.xt||0)+1;}else rest.push(b);}s.builds=rest;}
+export function buyWeekStock(s,m){const w=pack(s).walkin;if(!w)return 'مفيش صالة';const need=Math.ceil(needPerWeek(s,m)-(s.inv[m]||0));if(need<=0)return 'المخزن يكفي أسبوع';return buy(s,m,need);}
 export const typeOf=(s,id)=>pack(s).contractTypes.find(t=>t.id===id);
 export function bid(s,offerId,price){const o=s.offers.find(x=>x.id===offerId);if(!o)return 'العرض مش موجود';
  if(!s.bids[offerId]&&s.projects.length+Object.keys(s.bids).length>=2+level(s))return 'وصلت للحد الأقصى من المشاريع في مستواك ('+(2+level(s))+')'; if(price>o.budget)return 'السعر أعلى من ميزانية العميل ('+fmt(o.budget)+')'; s.bids[offerId]=Math.round(price); 
@@ -119,7 +127,7 @@ const EVENTS={
  viral:{sectors:['restaurants'],tip:'نصيحة المستشار: +4 سمعة مقابل 8000 استثمار ممتاز لو الكاش يسمح؛ السمعة ترفع زبائن الصالة وفرص كسب العقود.',make:s=>({t:'أكلك اتصور وانتشر',x:'فيديو للمطعم عمل ضجة. تعمل عرض سريع بـ8000؟',o:['اعمل العرض (8000)','متعملش']}),apply:(s,e,i)=>{if(i===0&&s.cash>=8000){s.cash-=8000;s.rep+=4;return 'السمعة +4.';}s.rep+=1;return 'السمعة +1 بس.';}},
  weather:{sectors:['contracting'],tip:'نصيحة المستشار: الصب في موجة أمطار يخرب جودة الخرسانة ويخصم سمعة 2؛ الوقف أسبوع واحد عادة أرخص من سمعة أقل وتسليم متأخر.',make:s=>({t:'طقس سيئ',x:'موجة أمطار وعواصف. توقف الشغل أسبوع ولا تكمل؟',o:['وقف أسبوع (آمن)','كمل (خطر جودة)']}),apply:(s,e,i)=>{if(i===0){s.stopWeek=1;return 'الشغل واقف الأسبوع الجاي.';}s.rep-=2;return 'كملت. السمعة -2 لمشاكل جودة.';}},
  inspect:{tip:'نصيحة المستشار: تظبيط الأوراق بـ4000 أرخص مؤكدًا من غرامة 10000 باحتمال 50% (متوسط خسارة متوقعة 5000).',make:s=>({t:'تفتيش',x:'جه مفتش. تظبط الأوراق بـ4000؟',o:['اظبط (4000)','متعملش']}),apply:(s,e,i)=>{if(i===0&&s.cash>=4000){s.cash-=4000;return 'الأوراق سليمة.';}if(rnd(s)<0.5){s.cash-=10000;return 'غرامة 10000.';}return 'عدت.';}}};
-export function needPerWeek(s,m){let n=0;for(const p of s.projects){const st=stageNeed(s,p);if(st[2][m])n+=st[2][m]/st[1];}const w=pack(s).walkin;if(w&&w.matPerCover[m])n+=w.seats*w.turns*7*0.6*w.matPerCover[m];return n;}
+export function needPerWeek(s,m){let n=0;for(const p of s.projects){const st=stageNeed(s,p);if(st[2][m])n+=st[2][m]/st[1];}const w=pack(s).walkin;if(w&&w.matPerCover[m])n+=seatsOf(s)*w.turns*7*0.6*w.matPerCover[m];return n;}
 export function resolveEvent(s,i){const e=s.event;if(!e)return;const msg=EVENTS[e.id].apply(s,e,i);s.event=null;s.dir.decisions++;s.log.unshift('حدث: '+e.t+' → '+msg);return msg;}
 export function advance(s){
  if(s.over||s.event)return;const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
@@ -169,8 +177,8 @@ export function advance(s){
   c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;R.rev+=c.amt;celebrate(s,p,c,R);(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});
   R.notes.push('مستخلص '+c.name+' ('+p.client+'): اتحصّل '+fmt(c.amt)+' بعد اعتماد الاستشاري.');}}
  // walk-in
- if(P.walkin){const w=P.walkin;const staffCap=capacity(s);const need=NOM*0.6;const svc=clamp(staffCap/need,0.2,1.2);
-  const demand=clamp(0.3+s.rep/160,0.2,0.95)*ph.demand*(0.9+rnd(s)*0.2);const covers=w.seats*w.turns*7*demand*Math.min(1,svc);let c=covers;
+ if(P.walkin){const w=P.walkin;const staffCap=capacity(s);const need=NOM*0.6*seatsOf(s)/w.seats;const svc=clamp(staffCap/need,0.2,1.2);
+  const demand=clamp(0.3+s.rep/160,0.2,0.95)*ph.demand*(0.9+rnd(s)*0.2);const covers=seatsOf(s)*w.turns*7*demand*Math.min(1,svc);let c=covers;
   for(const m in w.matPerCover){const per=w.matPerCover[m];if(per>0)c=Math.min(c,s.inv[m]/per);}
   for(const m in w.matPerCover)s.inv[m]=Math.max(0,s.inv[m]-c*w.matPerCover[m]);
   for(const m of ['meat','chicken','veg','fish']){const q=s.inv[m]||0;if(q>0){const spo=Math.round(q*0.02*10)/10;s.inv[m]=Math.max(0,q-spo);s.spoilVal=(s.spoilVal||0)+spo*itemPrice(s,m);}}
@@ -195,7 +203,7 @@ export function advance(s){
  {const rc=receivables(s);const half=s.projects.some(p=>stageProgress(s,p)>=0.5);const grace=(rc>0||half)?6:3;
   if(s.debtWeeks>0&&s.debtWeeks<grace){const left=grace-s.debtWeeks;R.notes.push('🚨 أزمة سيولة: الكاش سالب منذ '+s.debtWeeks+' أسبوع. باقي '+left+' أسبوع قبل الإفلاس'+(rc>0?' (مهلة أطول لأن لك مستحقات '+fmt(rc)+' عند العملاء)':'')+'. الحلول: مستخلص عاجل، قرض قصير الأجل، أو تقليل العمالة.');}
   if(s.debtWeeks>=grace){s.over='bankrupt';s.log.unshift('إفلاس: الكاش سالب '+s.debtWeeks+' أسابيع بدون حل.');}}
- s.week++;
+ s.week++;tickBuilds(s);
  if(rnd(s)<0.35&&!s.over){const ids=Object.keys(EVENTS).filter(k=>!EVENTS[k].sectors||EVENTS[k].sectors.includes(s.sector));const id=pick(s,ids);const e=EVENTS[id].make(s);s.event={id,...e};}
 }
 export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);const cap=capacity(s);
@@ -261,7 +269,7 @@ export function catchUp(s,now){
   const wg=wageWeek(s);if(s.cash<wg*1.5){A.stop='الكاش مش كفاية لأجور أسبوع إضافي بأمان. وقفت عشان متدخلش في أزمة.';break;}
   const taxDue=(s.week%13===0)?Math.max(2000,Math.round((s.taxAcc||0)*0.02)):0;
   if(taxDue&&s.cash<taxDue+wg*2.5){A.stop='ضرايب وتأمينات ربع سنوية ('+fmt(taxDue)+') والكاش مش مغطيها بأمان — محتاجة قرارك.';break;}
-  const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s);let capLeft=cap,any=false;const paid0=A.paid;
+  tickBuilds(s);const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s);let capLeft=cap,any=false;const paid0=A.paid;
   for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,capLeft);capLeft-=r.used;any=any||r.eff>0;p.weeks=(p.weeks||0)+1;
    const st=t.stages[p.stage];
    while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});A.stages.push(t.name+': '+st[0]);p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
@@ -275,7 +283,7 @@ export function catchUp(s,now){
   s.projects=s.projects.filter(p=>!p.finished);
   // owed milestone payments arrive on schedule (no late-payer surprises while away)
   for(const p of [...s.projects,...s.done])for(const c of (p.claims||[])){if(c.paid||c.due>s.week)continue;c.paid=true;c.paidWeek=s.week;s.cash+=c.amt;p.paid+=c.amt;A.paid+=c.amt;(p.pays=p.pays||[]).push({week:s.week,amt:c.amt,kind:c.name});celebrate(s,p,c,R);}
-  if(P.walkin){const w=P.walkin;const svc=clamp(capacity(s)/(NOM*0.6),0.2,1.2);const demand=clamp(0.3+s.rep/160,0.2,0.95)*(0.9+rnd(s)*0.2);let c=w.seats*w.turns*7*demand*Math.min(1,svc);
+  if(P.walkin){const w=P.walkin;const svc=clamp(capacity(s)/(NOM*0.6*seatsOf(s)/w.seats),0.2,1.2);const demand=clamp(0.3+s.rep/160,0.2,0.95)*(0.9+rnd(s)*0.2);let c=seatsOf(s)*w.turns*7*demand*Math.min(1,svc);
    for(const m in w.matPerCover){const per=w.matPerCover[m];if(per>0)c=Math.min(c,s.inv[m]/per);}
    for(const m in w.matPerCover)s.inv[m]=Math.max(0,s.inv[m]-c*w.matPerCover[m]);
    for(const m of ['meat','chicken','veg','fish']){const q=s.inv[m]||0;if(q>0){const spo=Math.round(q*0.02*10)/10;s.inv[m]=Math.max(0,q-spo);}}
