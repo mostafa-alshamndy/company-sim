@@ -304,3 +304,15 @@ let bkOffer=null;if(!S){const bl=bkList();if(bl.length)bkOffer=bl[0];}if(S){E.ca
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.over){if(E.catchUp(S,Date.now())){save();draw();}}else if(S&&document.visibilityState==='hidden'){save();}});
 //phase2
 //p3
+// swipe between tabs (RTL: swipe finger right->left = next tab, left->right = previous)
+const SWIPE_TABS=['home','dash','hq','res','offers','work','market','staff','fin','comp','ai','rep'];
+function swipeBlocked(el){for(let n=el;n&&n!==document.body&&n.nodeType===1;n=n.parentElement){const tg=n.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT'||tg==='CANVAS'||tg==='svg'||tg==='SVG'||n.isContentEditable||n.classList.contains('nav'))return true;
+ const cs=getComputedStyle(n);if((cs.overflowX==='auto'||cs.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+2)return true;}return false;}
+let swp=null;
+document.addEventListener('touchstart',e=>{swp=null;if(e.touches.length!==1||!S||S.over)return;if(swipeBlocked(e.target))return;const t=e.touches[0];swp={x:t.clientX,y:t.clientY,t:Date.now(),sy:window.scrollY};},{passive:true});
+document.addEventListener('touchend',e=>{const s0=swp;swp=null;if(!s0||!S||S.over)return;const t=e.changedTouches[0];const dx=t.clientX-s0.x,dy=t.clientY-s0.y;
+ if(Date.now()-s0.t>700||Math.abs(dx)<70||Math.abs(dy)>Math.abs(dx)*0.5||Math.abs(window.scrollY-s0.sy)>10)return;
+ const sel=window.getSelection&&String(window.getSelection());if(sel)return;
+ const i=SWIPE_TABS.indexOf(tab);if(i<0)return;const j=dx<0?i+1:i-1;if(j<0||j>=SWIPE_TABS.length)return;
+ actions.tab(SWIPE_TABS[j]);window.scrollTo(0,0);const on=document.querySelector('.nav button.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'});},{passive:true});
+window.__swipe={tabs:SWIPE_TABS,blocked:swipeBlocked};
