@@ -17,6 +17,7 @@ jobs:
       - run: npm i
       - run: npm i @capacitor/core@^9 @capacitor/cli@^9 @capacitor/android@^9 @capacitor/filesystem@^9 @capacitor-community/file-opener@^8
       - run: sed -i "s/BUILD_SHA='[^']*'/BUILD_SHA='$GITHUB_SHA'/" engine.js
+      - run: sed -i "s/BUILD_TIME='[^']*'/BUILD_TIME='$(date -u +%Y-%m-%dT%H:%M:%SZ)'/" engine.js
       - run: mkdir -p www && npx esbuild ui.js --bundle --outfile=www/bundle.js --minify --loader:.json=json && cp index.html www/
       - run: npx cap add android && npx cap sync android
       - name: Pin the debug signing key
@@ -31,7 +32,7 @@ jobs:
             echo "no pinned key secret; a fresh debug key will be used"
           fi
       - name: Bump app version
-        run: sed -i -E "s/versionCode [0-9]+/versionCode 2/; s/versionName \"[^\"]*\"/versionName \"1.1\"/" android/app/build.gradle
+        run: sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"1.1.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
       - name: Allow the app to install APK updates
         run: sed -i 's|</manifest>|    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>|' android/app/src/main/AndroidManifest.xml
       - name: Build APK
@@ -49,11 +50,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: from-zero-apk, path: android/app/build/outputs/apk/debug/app-debug.apk}
 
+      - name: Write build info for the in-app updater
+        run: printf '{"sha":"%s","built_at":"%s","version_code":%s,"version_name":"1.1.%s"}\n' "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" > build.json
       - name: Publish APK to a stable release
         run: |
           cd android/app/build/outputs/apk/debug
           sha256sum app-debug.apk > app-debug.apk.sha256
           cd "$GITHUB_WORKSPACE"
-          gh release create apk android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk.sha256 --title "APK" --notes "Debug APK, refreshed on every push to main." --latest || gh release upload apk android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk.sha256 --clobber
+          gh release create apk android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk.sha256 build.json --title "APK" --notes "Debug APK, refreshed on every push to main." --latest || gh release upload apk android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/app-debug.apk.sha256 build.json --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
