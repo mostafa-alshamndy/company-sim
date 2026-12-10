@@ -89,6 +89,26 @@ export const govOf=p=>GOVS[(p&&p.gov)||'giza']||GOVS.giza;
 export const logWeekFor=p=>Math.round(govOf(p).log1m*(p.price||0)/1e6);
 export const mobCostFor=(s,gov,price)=>Math.round((GOVS[gov]?GOVS[gov].mob:0)*price);
 export const logisticsWeek=s=>s.projects.reduce((a,p)=>a+logWeekFor(p),0);
+function tryDirectAward(s,R){
+ if(s.over||s.event)return;
+ if(s.week<(s.awdCd||0))return;
+ const rep=Math.round(s.rep);if(rep<40)return;
+ const chance=rep>=80?0.14:rep>=60?0.10:rep>=45?0.05:0;
+ if(rnd(s)>=chance)return;
+ const cap=capacity(s);const crew=Object.values(s.staff).reduce((a,b)=>a+b,0);if(crew<2||cap<=0)return; // no real crew, no award
+ let need=0;for(const pr of s.projects){const t=typeOf(s,pr.type);if(pr.stage<t.stages.length&&!pr.hold)need+=t.stages[pr.stage][0];}
+ if(s.sec==='restaurant'&&s.cafe)need+=Math.ceil(NOM*s.cafe.seatsOf/(s.cafe.base||1)*0.6);
+ if(need>0&&cap<need*1.15)return; // only when he has real capacity headroom
+ const P=pack(s);const pool=P.contractTypes.filter(x=>x.minRep<=rep);if(!pool.length)return;
+ const t=pick(s,pool);const gov=s.sector==='contracting'?pickGov(s):null;
+ const fair=Math.round(fairCost(s,t)*(gov?GOVS[gov].bud:1)*resBudMul(s)/1000)*1000;
+ const margin=0.25+rnd(s)*0.10; // reputation premium: 25-35% over fair cost
+ const price=Math.round(fair*(1+margin)/1000)*1000;
+ const deadline=Math.round(t.stages.reduce((a,x)=>a+x[1],0)*1.25);
+ const client=pick(s,P.clients);
+ s.event={id:'award',t:'⭐ إسناد مباشر بفضل سمعتك',d:'العميل '+client+' كلمك مباشرة من غير مناقصة، عشان سمعتك ('+rep+') وشغلك اللي شافه. عارض عليك: '+t.name+' بسعر '+fmt(price)+' — هامش حوالي '+Math.round(margin*100)+'% فوق التكلفة العادلة، ومافيش منافسين. المدة '+deadline+' أسبوع. السمعة الحلوة بتجيب شغل.',o:[{t:'اقبل الإسناد المباشر'},{t:'اعتذر بلباقة'}],awd:{type:t.id,client,gov,price,deadline}};
+ R.notes.push('⭐ إسناد مباشر: '+client+' عرض '+t.name+' بفضل السمعة ('+rep+').');
+}
 export function spawnOffers(s){
  const P=pack(s);const ph=PHASES[s.market.phase];const n=clamp(Math.round((1+rnd(s)*2)*ph.demand),0,4);
  for(let i=0;i<n&&s.offers.length<6;i++){const t=pick(s,P.contractTypes.filter(x=>x.minRep<=s.rep+10));
@@ -299,6 +319,13 @@ export const EVENTS={
  sick:{when:s=>Object.values(s.staff).some(n=>n>0),tip:'نصيحة المستشار: دفع البدل أرخص غالبًا من أسبوعين إنتاجية ناقصة 30%، خصوصًا لو عندك مشاريع بمهل تسليم.',make:s=>{const crew=Object.values(s.staff).reduce((a,b)=>a+b,0);const c=Math.min(8000,Math.max(1200,Math.round((1000+350*crew)/100)*100));const v=sv(s,'sick',{amount:fmt(c),company:s.name});return {...v,c};},apply:(s,e,i)=>{if(i===0){if(s.cash<e.c){s.sickWeeks=2;return 'الكاش مش كفاية للبدل — الإنتاجية هتقل أسبوعين.';}s.cash-=e.c;return 'دفعت '+fmt(e.c)+'.';}s.sickWeeks=2;return 'الإنتاجية هتقل أسبوعين.';}},
  latepay:{when:s=>s.projects.length>0||receivables(s)>0,tip:'نصيحة المستشار: الموافقة تكسبك سمعة +1 والرفض يخصم 2. وازنها مع احتياجك الحالي للكاش؛ لو الكاش مضغوط والدفعة كبيرة، الرفض مفهوم.',make:s=>sv(s,'latepay',{}),apply:(s,e,i)=>{if(i===0){s.rep+=1;s.dir.late++;return 'وافقت. السمعة +1.';}s.rep-=2;return 'رفضت. السمعة -2.';}},
  viral:{sectors:['restaurants'],tip:'نصيحة المستشار: +4 سمعة مقابل 8000 استثمار ممتاز لو الكاش يسمح؛ السمعة ترفع زبائن الصالة وفرص كسب العقود.',make:s=>sv(s,'viral',{amount:fmt(8000),company:s.name}),apply:(s,e,i)=>{if(i===0&&s.cash>=8000){s.cash-=8000;s.rep+=4;return 'السمعة +4.';}s.rep+=1;return 'السمعة +1 بس.';}},
+ award:{when:()=>false,tip:'نصيحة المستشار: الإسناد المباشر جاي من سمعتك بس — هامش أعلى من غير منافسة. اقبله لو عندك طاقة فاضية، واعتذر بلباقة لو مش قادر عشان متضرش العلاقة.',apply:(s,e,i)=>{const a=e.awd;const P=pack(s);
+  if(i!==0){s.awdCd=s.week+3;return 'اعتذرت بلباقة. العلاقة محفوظة والسمعة ماتأثرتش.';}
+  const pr={id:s.nid++,type:a.type,client:a.client,gov:a.gov,price:a.price,stage:0,acc:0,paid:0,advance:a.price*P.terms.advance,ret:a.price*P.terms.retention,started:s.week,deadline:a.deadline,snap:[],quality:1,costToDate:0};
+  s.projects.push(pr);s.cash+=pr.advance;pr.paid+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});
+  const mob=a.gov?mobCostFor(s,a.gov,a.price):0;if(mob>0){s.cash-=mob;pr.mobCost=mob;}
+  s.awdCd=s.week+6;s.dir.awd=(s.dir.awd||0)+1;s.dir.c=(s.dir.c||0)+1;
+  return 'قبلت! المقدم '+fmt(pr.advance)+' دخل حسابك'+(mob>0?' (خصم تجهيز ونقل '+fmt(mob)+')':'')+'. سمعتك ('+Math.round(s.rep)+') جابت الشغل ده من غير منافسة.';}},
  weather:{sectors:['contracting'],when:s=>s.projects.some(p=>p.stage<typeOf(s,p.type).stages.length),tip:'نصيحة المستشار: الصب في موجة أمطار يخرب جودة الخرسانة ويخصم سمعة 1؛ الوقف أسبوع واحد عادة أرخص من سمعة أقل وتسليم متأخر.',make:s=>sv(s,'weather',{}),apply:(s,e,i)=>{if(i===0){s.stopWeek=1;return 'الشغل واقف الأسبوع الجاي.';}s.rep-=1;return 'كملت. السمعة -1 لمشاكل جودة.';}},
  inspect:{when:s=>s.projects.some(p=>p.stage<typeOf(s,p.type).stages.length),tip:'نصيحة المستشار: تظبيط الأوراق أرخص مؤكدًا من الغرامة لو حصلت، والتفتيش بيتكرر كل تلت سنة تقريبًا مش كل أسبوع.',make:s=>{const fee=Math.min(4000,Math.max(1200,Math.round(wageWeek(s)*0.6/100)*100));const fine=Math.round(fee*2.5/100)*100;const v=sv(s,'inspect',{amount:fmt(fee),fine:fmt(fine)});return {...v,fee,fine};},apply:(s,e,i)=>{if(i===0&&s.cash>=e.fee){s.cash-=e.fee;return 'الأوراق سليمة.';}if(rnd(s)<0.35){s.cash-=e.fine;return 'غرامة '+fmt(e.fine)+'.';}return 'عدت.';}},
  poach:{tip:'نصيحة المستشار: مطابقة العرض بتكلف ~6 أسابيع أجر فني واحد وبيحافظ على الخبرة اللي بنيتها؛ السماح بالرحيل أوفر كاش دلوقتي بس بيخصم فني وخبرة ومعنويات. لو المعنويات فوق 75 غالبًا الطاقم هيرفض العرض من نفسه.',make:s=>{const P=pack(s);const rs=P.needRoles.filter(r=>s.staff[r]>0);const r=rs.length?pick(s,rs):P.needRoles[0];
@@ -503,7 +530,7 @@ export function advance(s){
   if(s.dir.hoard>3&&rnd(s)<0.3)np='supply';if(s.dir.low>3&&rnd(s)<0.4)np='pricewar';s.market.phase=np;s.market.left=3+Math.floor(rnd(s)*5);
   s.pendingNews='السوق: '+PHASES[np].name+'. '+PHASES[np].why;if(np==='pricewar'&&s.dir.low>3)s.pendingNews+=' (بسبب تسعيرك المنخفض المتكرر، المنافسين بدأوا يخفضوا).';}
  for(const c of s.comp){ if(s.dir.low>2)c.m=clamp(c.m-0.005,-0.15,0.15);}
- s.rep=clamp(s.rep,0,100);spawnOffers(s);for(const o of s.offers)o.ttl--;s.offers=s.offers.filter(o=>o.ttl>0||s.bids[o.id]);
+ s.rep=clamp(s.rep,0,100);spawnOffers(s);for(const o of s.offers)o.ttl--;s.offers=s.offers.filter(o=>o.ttl>0||s.bids[o.id]);tryDirectAward(s,R);
  R.cash=Math.round(s.cash);R.rep=Math.round(s.rep);s.history.unshift(R);if(s.history.length>60)s.history.pop();s.weekRep=R;
  // debt & recovery (replaces hard bankruptcy): weekly shortfall converts to carried debt at 1%/week interest,
  // 30% of every collection auto-diverts to it, 3 straight short weeks -> client pulls the biggest project + 10% penalty.
