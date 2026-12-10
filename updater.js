@@ -13,7 +13,7 @@ export function isNativeApp(){try{return !!Capacitor.isNativePlatform();}catch(e
 export function phaseMsg(ph,d){
   if(ph==='checking')return 'بيفحص عن نسخة جديدة...';
   if(ph==='uptodate')return 'أنت على آخر نسخة ✅';
-  if(ph==='available')return 'في نسخة جديدة جاهزة. اضغط «حمّل وثبّت».';
+  if(ph==='available')return 'في نسخة جديدة جاهزة'+(d&&d.builtAt?' (اتنشرت '+fmtTime(d.builtAt)+')':'')+'. اضغط «حمّل وثبّت».';
   if(ph==='downloading')return 'بيحمّل النسخة الجديدة... '+(d&&d.pct!=null?d.pct+'%':'');
   if(ph==='verifying')return 'بيراجع سلامة الملف (الحجم والبصمة)...';
   if(ph==='installing')return 'بيجهّز المثبّت...';
@@ -34,15 +34,27 @@ async function sha256Hex(b64){
   return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 
+function fmtTime(iso){try{const d=new Date(iso);if(isNaN(d))return iso;const p=n=>String(n).padStart(2,'0');return d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}catch(e){return iso;}}
+
 // يرجع معلومات التحديث لو في نسخة أحدث، أو null لو أنت على آخر نسخة.
+// المقارنة ضد build.json المنشور مع الـAPK نفسه (اللي هيتثبت فعلًا)، مش ضد آخر كوميت —
+// لأن بناء الـAPK بياخد دقائق بعد أي تعديل، وآخر كوميت ممكن يكون أحدث من النسخة المنشورة.
 export async function checkForUpdate(onStatus){
   onStatus('checking');
-  const commit=await ghJson('/commits/main');
-  const latest=commit.sha;
-  if(BUILD_SHA!=='dev'&&latest===BUILD_SHA){onStatus('uptodate');return null;}
   const rel=await ghJson('/releases/latest');
   const apk=(rel.assets||[]).find(a=>a.name===APK);
   if(!apk)throw new Error('ملف التثبيت مش موجود في الإصدار');
+  let latest=null,builtAt=null,versionName=null;
+  const bj=(rel.assets||[]).find(a=>a.name==='build.json');
+  if(bj){
+    try{
+      const r=await CapacitorHttp.get({url:bj.browser_download_url,headers:{Accept:'application/octet-stream'}});
+      if(r.status===200){const info=typeof r.data==='string'?JSON.parse(r.data):r.data;
+        latest=info.sha||null;builtAt=info.built_at||null;versionName=info.version_name||null;}
+    }catch(e){/* نكمّل بالفحص القديم */}
+  }
+  if(!latest){const commit=await ghJson('/commits/main');latest=commit.sha;}
+  if(BUILD_SHA!=='dev'&&latest===BUILD_SHA){onStatus('uptodate');return null;}
   const sumAsset=(rel.assets||[]).find(a=>a.name===APK+'.sha256');
   let sum=null;
   if(sumAsset){
@@ -50,8 +62,8 @@ export async function checkForUpdate(onStatus){
     const f=await Filesystem.readFile({path:'update.sha256',directory:Directory.Cache});
     sum=atob(f.data).trim().split(/\s+/)[0];
   }
-  onStatus('available');
-  return {url:apk.browser_download_url,size:apk.size,sha256:sum,latest};
+  onStatus('available',{builtAt,versionName});
+  return {url:apk.browser_download_url,size:apk.size,sha256:sum,latest,builtAt,versionName};
 }
 
 // يحمّل، يتحقق، ويفتح المثبّت. onStatus يستقبل مراحل: downloading/verifying/installing/done
