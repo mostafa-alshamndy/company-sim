@@ -699,6 +699,55 @@ export function weekMaterialPlan(s){
  return rows.sort((a,b)=>Number(b.missing>1e-7)-Number(a.missing>1e-7));
 }
 
+// ===== 3-week material outlook: replays the planned work on a copy with unlimited stock to measure
+// each week's gross requirement, then compares it with the real shared stock and contracted deliveries.
+// Assumptions: current projects only, full planned crew, pour approvals on time, suppliers deliver in
+// their contracted week. New tender wins, events and speed-ups are outside the outlook.
+export function materialForecast(s,weeks=3){
+ if(s.sector!=='contracting'||!s.projects.length)return null;
+ const sim=JSON.parse(JSON.stringify(s));
+ sim.offlineMode=true; // outlook assumes approvals happen on time; no lateness counters on the copy
+ const out=[];
+ for(let i=0;i<weeks;i++){
+  sim.week=s.week+i;
+  const buffer={};
+  for(const p of sim.projects){const st=stageNeed(sim,p);if(!st)continue;for(const [m,q] of Object.entries(st[2]||{}))buffer[m]=(buffer[m]||0)+q;}
+  for(const m in buffer)buffer[m]+=sim.inv[m]||0;
+  Object.assign(sim.inv,buffer);
+  applyReadyMix(sim);
+  let cap=capacity(sim)*(sim.sickWeeks>0?.7:1)*(sim.equipDown>0?.85:1);
+  if(sim.stopWeek>0){cap=0;sim.stopWeek--;}
+  if(sim.sickWeeks>0)sim.sickWeeks--;if(sim.equipDown>0)sim.equipDown--;
+  const alloc=allocCrew(sim,cap);
+  const before={};for(const m in buffer)before[m]=sim.inv[m]||0;
+  sim.projects.forEach((p,j)=>{if(stageNeed(sim,p))projectProgress(sim,p,alloc[j]);});
+  for(const p of sim.projects){const t=typeOf(sim,p.type);let st=t.stages[p.stage]; // stage completion, same rule as the weekly advance
+   while(st&&p.acc>=st[1]-1e-9&&p.stage<t.stages.length){p.stage++;p.acc=0;st=t.stages[p.stage];}
+   if(p.stage>=t.stages.length)p.finished=true;}
+  sim.projects=sim.projects.filter(p=>!p.finished);
+  const use={};for(const m in before){const u=before[m]-(sim.inv[m]||0);if(u>1e-7)use[m]=u;}
+  out.push({week:s.week+i,use});
+ }
+ const mats=new Set();for(const wk of out)for(const m in wk.use)mats.add(m);
+ for(const o of s.orders||[])mats.add(o.mat);
+ const rows=[];
+ for(const m of mats){
+  let bal=s.inv[m]||0;const per=[];
+  for(let i=0;i<weeks;i++){
+   const wk=s.week+i;
+   const inc=(s.orders||[]).filter(o=>o.mat===m&&(i===0?o.arrive<=wk:o.arrive===wk)).reduce((a,o)=>a+o.qty,0);
+   const need=out[i].use[m]||0;
+   const avail=bal+inc;
+   const short=Math.max(0,need-avail);
+   const open=bal;
+   bal=Math.max(0,avail-need);
+   per.push({week:wk,need,inc,short,open,bal});
+  }
+  rows.push({id:m,per,lead:MAT_LEAD[m]||0});
+ }
+ return {weeks:out.map(w=>w.week),rows};
+}
+
 export function advance(s){
  if(s.over||s.event)return;ensureRoster(s);s.debt=s.debt||{bal:0};const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
  runCaseJobs(s,R);processSupplierOrders(s,R);
