@@ -289,15 +289,10 @@ export function speedUp(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!
  const add=Math.min(gain,gateStop,st[1]-p.acc);if(add<=1e-6)return 'مفيش حاجة تتسرّع دلوقتي';
  const need={};for(const m in st[2])need[m]=st[2][m]/st[1]*add;for(const m in need)if((s.inv[m]||0)<need[m])return 'الخامات ناقصة للتسريع';
  for(const m in need)s.inv[m]-=need[m];moveCash(s,-(cost),'overtime',p.id);p.acc+=add;p.sp[key]=1;return null;}
-function gateClamp(s,p,st,old){const t=typeOf(s,p.type);const L=chunkList(t,p,p.stage);if(!L)return;
- const gates=L.filter(x=>x.gate).map(x=>({key:x.key,g:(x.c0+x.w*PREP)*st[1]}));
- const held=gates.find(x=>!(p.open&&p.open[x.key])&&Math.abs(old-x.g)<1e-7);
- if(held){ // arrived last week and nobody approved the pour: foreman approves late, half a week lost (never offline)
-  p.open=p.open||{};p.open[held.key]=1;const cr=p.carry||0;p.carry=0;
-  if(s.offlineMode)p.acc=old+(p.acc-old)+cr;else{p.acc=old+(p.acc-old)*.5+cr*.5;p.gateLate=(p.gateLate||0)+1;}
- }else if(p.carry>0){p.acc+=p.carry;p.carry=0;}
- for(const x of gates){if(p.open&&p.open[x.key])continue;
-  if(old<x.g-1e-9&&p.acc>x.g+1e-9){p.carry=(p.carry||0)+(p.acc-x.g);p.acc=x.g;p.gateWait=x.key;break;}}}
+function pendingGates(t,p,st){
+ const chunks=chunkList(t,p,p.stage)||[];
+ return chunks.filter(x=>x.gate&&!p.open?.[x.key]).map(x=>({key:x.key,g:(x.c0+x.w*PREP)*st[1]}));
+}
 // fair crew split across concurrent projects: proportional to each project's crew need,
 // capped at its need, surplus redistributed (water-filling). Identical to full speed when crew suffices.
 export function allocCrew(s,cap){
@@ -332,14 +327,22 @@ function projectProgress(s,p,capLeft){
  const t=typeOf(s,p.type);const st=t.stages[p.stage];const need=NOM*t.size;p._eff=0;
  if(!p.wbs)wbsInit(s,p);
  const cur=p.wbs.filter(x=>x.stage===p.stage);
+ const old0=p.acc||0;let gates=pendingGates(t,p,st);
+ const held=gates.find(x=>Math.abs(old0-x.g)<1e-7);
+ if(held){(p.open=p.open||{})[held.key]=1;gates=gates.filter(x=>x!==held);if(!s.offlineMode)p.gateLate=(p.gateLate||0)+1;}
+ // Carry was already funded and worked in an earlier week. Apply it first, stopping at the next approval.
+ const limit=gates.find(x=>x.g>old0+1e-9)?.g??st[1];
+ const applyCarry=Math.min(p.carry||0,Math.max(0,limit-old0));
+ if(applyCarry>0){let add=applyCarry;for(const x of cur){if(add<=1e-12)break;
+   const tot=x.share*st[1],a=Math.min(Math.max(0,tot-x.acc),add);x.acc+=a;add-=a;if(x.acc>=tot-1e-9){x.acc=tot;x.done=true;}}
+  p.carry=Math.max(0,p.carry-(applyCarry-add));}
  const ready=cur.filter(x=>!x.done&&x.deps.every(d=>cur[d].done));
- const old0=p.acc;
- if(!ready.length){ // all packages of the stage done (or corrupt deps): close the stage out
-  p.acc=st[1];p.stuck=null;p.wait=false;gateClamp(s,p,st,old0);return {used:0,eff:0};}
- // legacy pacing contract: stage progress caps at 1 week-unit/week (quality/research scale it); crew splits across ready packages by weight (focus 1.25x), unused share redistributes so parallel packages never strand crew.
+ if(!ready.length&&cur.every(x=>x.done)){p.acc=st[1];p.carry=0;delete p.gateWait;p.stuck=null;p.wait=false;return {used:0,eff:0};}
+ // A late online approval costs crew time, before stock is consumed. It does not erase paid work.
  const q=(p.quality||1)*resSpeed(s)*(p._concWk===s.week?1.03:1);
  const perUnit={};for(const m in st[2])perUnit[m]=st[2][m]/st[1];
- let remaining=Math.max(0,Math.min(1,capLeft/Math.max(need,1e-9))),effSum=0,matShort=false,crewShort=capLeft<need*0.999;
+ const crewLimit=Math.max(0,Math.min(1,capLeft/Math.max(need,1e-9)))*(held&&!s.offlineMode ? .5 : 1);
+ let remaining=Math.min(crewLimit,Math.max(0,limit-cur.reduce((a,x)=>a+x.acc,0))/Math.max(q,1e-9)),effSum=0,matShort=false;
  for(let guard=0;guard<12&&remaining>1e-9;guard++){
   const readyNow=cur.filter(x=>!x.done&&x.deps.every(d=>cur[d].done)); // re-evaluated each pass: packages completed mid-week unlock their dependents
   if(!readyNow.length)break;
@@ -355,14 +358,12 @@ function projectProgress(s,p,capLeft){
    used+=effX;}
   remaining-=used;effSum+=used;if(used<=1e-12)break;}
  p.acc=cur.reduce((a,x)=>a+x.acc,0);
- const effLegacy=Math.min(1,capLeft/Math.max(need,1e-9));
- gateClamp(s,p,st,old0);
- // gateClamp works on stage-level acc (carry/late-approval penalties); write the delta back into packages
- {const sum2=cur.reduce((a,x)=>a+x.acc,0);const delta=p.acc-sum2;
-  if(delta<-1e-9){let rm=-delta;for(const x of [...cur].reverse()){if(rm<=1e-12)break;if(x.acc>0){const r=Math.min(x.acc,rm);x.acc-=r;rm-=r;const tot=x.share*st[1];if(x.done&&x.acc<tot-1e-9)x.done=false;}}}
-  else if(delta>1e-9){let add=delta;for(const x of cur){if(add<=1e-12)break;if(x.done)continue;const tot=x.share*st[1];const room=Math.max(0,tot-x.acc);const a=Math.min(room,add);x.acc+=a;add-=a;if(x.acc>=tot-1e-9){x.acc=tot;x.done=true;}}}}
- p.stuck=(effSum<effLegacy*0.5&&capLeft>1e-9)?(matShort?'خامات':'عمالة'):(capLeft<=1e-9&&need>0?'عمالة':null);
- if(capLeft>1e-9&&effSum<1e-9&&!matShort&&crewShort)p.stuck='عمالة';
+ // No new work crosses an approval. Keep an explicit marker only for the gate reached this week.
+ const atGate=gates.find(x=>Math.abs(p.acc-x.g)<1e-7);
+ if(atGate)p.gateWait=atGate.key;else delete p.gateWait;
+ const done=cur.every(x=>x.done);
+ if(done)p.carry=0;
+ p.stuck=done||atGate?null:capLeft<=1e-9?'عمالة':effSum<crewLimit*0.5&&matShort?'خامات':null;
  p.wait=!!p.stuck;p._eff=effSum;
  return {used:capLeft>0?Math.min(capLeft,need):0,eff:effSum};}
 export const EVENTS={
