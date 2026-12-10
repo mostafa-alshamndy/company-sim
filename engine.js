@@ -428,7 +428,7 @@ export function advance(s){
  if(s.equipDown>0){cap*=0.85;s.equipDown--;}let any=false;
  if(s.stopWeek>0){cap=0;s.stopWeek--;}
  const _al=allocCrew(s,cap);let _ai=0;
- for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;p._pace=r.eff||0;
+ for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;p._pace=r.eff||0;{const h=p._ph=(p._ph||[]);h.push(r.eff||0);if(h.length>4)h.shift();p._paceAvg=h.reduce((a,b)=>a+b,0)/h.length;}
   const st=t.stages[p.stage];
   while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){ // complete stage
    p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});
@@ -520,7 +520,7 @@ export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);con
     if(p.stage>si)continue;let w=0;
     if(p.stage===si)w=Math.max(0,t.stages[si][1]*frac-(p.acc||0));
     else{w=Math.max(0,t.stages[p.stage][1]-(p.acc||0));for(let j=p.stage+1;j<si;j++)w+=t.stages[j][1];w+=t.stages[si][1]*frac;}
-    const pace=(p._pace&&p._pace>0.02)?p._pace:null;
+    const pace=(p._pace&&p._pace>0.02)?Math.max(0.02,p._paceAvg||p._pace):null;
     nxt=pace===null?-1:s.week+Math.ceil(w/pace)+3;nxtAmt=Math.round(pct/100*p.price);nxtName=nm+(pace===null?'|stalled':(pace<0.85?'|slow':''));break;}}
   const wk2=wageWeek(s);
   if(nxt!==null){
@@ -660,7 +660,7 @@ export function catchUp(s,now){
   const taxDue=(s.week%13===0)?Math.max(2000,Math.round((s.taxAcc||0)*0.02)):0;
   if(taxDue&&s.cash<taxDue+wg*2.5){A.stop='ضرايب وتأمينات ربع سنوية ('+fmt(taxDue)+') والكاش مش مغطيها بأمان — محتاجة قرارك.';break;}
   tickBuilds(s);const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};const cap=capacity(s)*(s.equipDown>0?0.85:1);if(s.equipDown>0)s.equipDown--;const _al=allocCrew(s,cap);let _ai=0,any=false;const paid0=A.paid;
-  for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;p._pace=r.eff||0;
+  for(const p of s.projects){const t=typeOf(s,p.type);const r=projectProgress(s,p,_al[_ai++]);any=any||r.eff>0;p.weeks=(p.weeks||0)+1;p._pace=r.eff||0;{const h=p._ph=(p._ph||[]);h.push(r.eff||0);if(h.length>4)h.shift();p._paceAvg=h.reduce((a,b)=>a+b,0)/h.length;}
    const st=t.stages[p.stage];
    while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});A.stages.push(t.name+': '+st[0]);p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
    const sch=t.pay||[];sch.forEach((it,ci)=>{if(p.claimed&&p.claimed[ci])return;const[si,frac,nm,pct]=it;const stw=t.stages[si][1];
