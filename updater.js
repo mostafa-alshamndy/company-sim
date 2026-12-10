@@ -7,13 +7,17 @@ import { BUILD_SHA } from './engine.js';
 
 const API='https://api.github.com/repos/mostafa-alshamndy/company-sim';
 const APK='app-debug.apk', LOCAL='update.apk';
+const noCache={'Cache-Control':'no-cache, no-store','Pragma':'no-cache'};
+const assetHeaders={...noCache,Accept:'application/octet-stream'};
+const nonce=()=>`${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const assetUrl=(a,t)=>{if(!Number.isSafeInteger(a?.id)||a.id<=0)throw new Error('معرّف ملف الإصدار غير متاح');return `${API}/releases/assets/${a.id}?fresh=${t}`;};
 
 export function isNativeApp(){try{return !!Capacitor.isNativePlatform();}catch(e){return false;}}
 
 export function phaseMsg(ph,d){
   if(ph==='checking')return 'بيفحص عن نسخة جديدة...';
   if(ph==='uptodate')return 'أنت على آخر نسخة ✅';
-  if(ph==='available')return 'في نسخة جديدة جاهزة'+(d&&d.builtAt?' (اتنشرت '+fmtTime(d.builtAt)+')':'')+'. اضغط «حمّل وثبّت».';
+  if(ph==='available')return 'آخر نسخة جاهزة: '+(d?.versionName||'')+(d?.builtAt?' (اتنشرت '+fmtTime(d.builtAt)+')':'')+'. اضغط «حمّل وثبّت».';
   if(ph==='downloading')return 'بيحمّل النسخة الجديدة... '+(d&&d.pct!=null?d.pct+'%':'');
   if(ph==='verifying')return 'بيراجع سلامة الملف (الحجم والبصمة)...';
   if(ph==='installing')return 'بيجهّز المثبّت...';
@@ -22,7 +26,7 @@ export function phaseMsg(ph,d){
 }
 
 async function ghJson(path){
-  const r=await CapacitorHttp.get({url:API+path,headers:{Accept:'application/vnd.github+json'}});
+  const r=await CapacitorHttp.get({url:API+path,headers:{...noCache,Accept:'application/vnd.github+json'}});
   if(r.status!==200)throw new Error('GitHub ردّ '+r.status);
   return typeof r.data==='string'?JSON.parse(r.data):r.data;
 }
@@ -41,29 +45,27 @@ function fmtTime(iso){try{const d=new Date(iso);if(isNaN(d))return iso;const p=n
 // لأن بناء الـAPK بياخد دقائق بعد أي تعديل، وآخر كوميت ممكن يكون أحدث من النسخة المنشورة.
 export async function checkForUpdate(onStatus){
   onStatus('checking');
-  const rel=await ghJson('/releases/latest');
-  const apk=(rel.assets||[]).find(a=>a.name===APK);
-  if(!apk)throw new Error('ملف التثبيت مش موجود في الإصدار');
-  let latest=null,builtAt=null,versionName=null;
-  const bj=(rel.assets||[]).find(a=>a.name==='build.json');
-  if(bj){
-    try{
-      const r=await CapacitorHttp.get({url:bj.browser_download_url,headers:{Accept:'application/octet-stream'}});
-      if(r.status===200){const info=typeof r.data==='string'?JSON.parse(r.data):r.data;
-        latest=info.sha||null;builtAt=info.built_at||null;versionName=info.version_name||null;}
-    }catch(e){/* نكمّل بالفحص القديم */}
-  }
-  if(!latest){const commit=await ghJson('/commits/main');latest=commit.sha;}
+  const t=nonce();
+  // The APK publisher replaces assets under this one release tag. Do not use latest-release ordering or main's commit.
+  const rel=await ghJson('/releases/tags/apk?fresh='+t);
+  const assets=rel.assets||[];
+  const apk=assets.find(a=>a.name===APK&&a.state==='uploaded');
+  const bj=assets.find(a=>a.name==='build.json'&&a.state==='uploaded');
+  if(!apk||!bj||!(apk.size>0))throw new Error('الإصدار لسه بيتجهّز. جرّب تاني بعد شوية.');
+  const r=await CapacitorHttp.get({url:assetUrl(bj,t),headers:assetHeaders});
+  if(r.status!==200)throw new Error('بيانات النسخة مش متاحة حاليًا. جرّب تاني بعد شوية.');
+  const info=typeof r.data==='string'?JSON.parse(r.data):r.data;
+  const latest=info?.sha,builtAt=info?.built_at,versionName=info?.version_name;
+  const sum=String(apk.digest||'').match(/^sha256:([a-f0-9]{64})$/i)?.[1];
+  const versionCode=info?.version_code;
+  if(!/^[a-f0-9]{40}$/i.test(latest||'')||!Number.isSafeInteger(versionCode)||versionCode<=0||!/^1\.1\.\d+$/.test(versionName||'')||!Number.isFinite(Date.parse(builtAt))||!sum)
+    throw new Error('بيانات الإصدار ناقصة. جرّب تاني بعد شوية.');
+  // Assets are replaced in APK, checksum, metadata order. Never mix new APK bytes with old metadata.
+  if(!Number.isFinite(Date.parse(apk.created_at))||!Number.isFinite(Date.parse(bj.created_at))||Date.parse(bj.created_at)<Date.parse(apk.created_at))
+    throw new Error('الإصدار لسه بيتجهّز. جرّب تاني بعد شوية.');
   if(BUILD_SHA!=='dev'&&latest===BUILD_SHA){onStatus('uptodate');return null;}
-  const sumAsset=(rel.assets||[]).find(a=>a.name===APK+'.sha256');
-  let sum=null;
-  if(sumAsset){
-    await Filesystem.downloadFile({url:sumAsset.browser_download_url,path:'update.sha256',directory:Directory.Cache});
-    const f=await Filesystem.readFile({path:'update.sha256',directory:Directory.Cache});
-    sum=atob(f.data).trim().split(/\s+/)[0];
-  }
   onStatus('available',{builtAt,versionName});
-  return {url:apk.browser_download_url,size:apk.size,sha256:sum,latest,builtAt,versionName};
+  return {url:assetUrl(apk,t),size:apk.size,sha256:sum,latest,builtAt,versionName,versionCode};
 }
 
 // يحمّل، يتحقق، ويفتح المثبّت. onStatus يستقبل مراحل: downloading/verifying/installing/done
@@ -72,8 +74,8 @@ export async function downloadAndInstall(info,onStatus){
   const ls=await Filesystem.addListener('progress',p=>{
     if(p&&p.contentLength>0)onStatus('downloading',{pct:Math.round(100*p.bytes/p.contentLength)});
   });
-  try{await Filesystem.downloadFile({url:info.url,path:LOCAL,directory:Directory.Cache,progress:true});}
-  finally{ls.remove();}
+  try{await Filesystem.downloadFile({url:info.url,path:LOCAL,directory:Directory.Cache,progress:true,headers:assetHeaders});}
+  finally{await ls.remove();}
   onStatus('verifying');
   const stat=await Filesystem.stat({path:LOCAL,directory:Directory.Cache});
   if(info.size&&stat.size!==info.size)throw new Error('الحجم غير مطابق ('+stat.size+' بدل '+info.size+')');
