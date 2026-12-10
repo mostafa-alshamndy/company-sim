@@ -36,6 +36,14 @@ const actions={
   if(!v.startsWith('gsk_'))return toast('اللي اتلصق مش مفتاح Groq — المفتاح الصح بيبدأ بـ gsk_ (انسخه من console.groq.com ← API Keys)');
   localStorage.setItem('groqKey',v);localStorage.removeItem('groqBad');toast('اتحفظ المفتاح على جهازك ✅ التوليد اللايف شغال');draw();},
  groqKeyDel(){localStorage.removeItem('groqKey');toast('اتمسح المفتاح — اللعبة هترجع لبنك السيناريوهات المحلي');draw();},
+ async mgrAsk(){if(mgrBusy)return;const key=localStorage.getItem('groqKey');if(!key)return toast('ضيف مفتاح جروك الأول');mgrBusy=true;draw();
+  try{const R=E.managerReport(S);const facts=JSON.stringify({facts:R.facts,mistakes:R.mistakes.map(m=>m.text),wins:R.wins,suggest:R.suggest.map(p=>p.text)});
+   const prompt='أنت مدير شركة مقاولات خبير بتكلم صاحب الشركة بالعامية المصرية بشكل ودود ومباشر. لخّص له في 4 جمل بالكتير أهم نصيحة ونبهه للأخطاء المتكررة. استخدم الحقائق اللي في الـJSON دي بس، ممنوع تضيف أو تخترع أي رقم أو معلومة مش موجودة فيها. من غير إيموجي زيادة ومن غير روابط. الحقائق: '+facts;
+   const resp=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:'llama-3.3-70b-versatile',temperature:0.5,max_tokens:400,messages:[{role:'user',content:prompt}]})});
+   if(!resp.ok){if(resp.status===401)localStorage.setItem('groqBad','1');toast('جروك مردش دلوقتي — النصايح المحلية شغالة');}
+   else{const j=await resp.json();const t=(((j.choices||[])[0]||{}).message||{}).content||'';const allowed=new Set((facts.match(/\d+/g)||[]));const nums=(t.match(/\d+/g)||[]);if(!t||nums.some(n=>!allowed.has(n)&&n.length>1))toast('رد جروك فيه أرقام مش من المحرك — اتجاهل، استخدم النصايح اللي فوق');else mgrTxt=t.trim();}
+  }catch(e){toast('تعذر الاتصال بجروك — النصايح المحلية شغالة');}
+  mgrBusy=false;draw();},
  async groqNow(){toast('بيولّد...');await groqTopup(true);},
  bid(id){const v=Number($('#b'+id).value.replace(/[^0-9]/g,''));const e=E.bid(S,id,v);if(e)toast(e);else toast('اتقدم العرض، يتحسم نهاية الأسبوع');save();draw();},
  buy(m){const q=Number($('#q'+m).value);const e=E.buy(S,m,q);toast(e||'تم الشراء');save();draw();},
@@ -216,6 +224,14 @@ function fin(){const FS=E.finSummary(S),rk=E.riskLevel(S),P=E.pl(S),CF=E.cashflo
  const c6=`<div class=card><h3>التنبؤ — 8 أسابيع قدام</h3>${FC.rows.map(r=>`<div class=line><span>أسبوع ${r.week}</span><small>داخل ${fmt(r.inflow)} · خارج ${fmt(r.out)}</small><b style="color:${r.cash<0?'#e05a5a':r.cash===mn?'#e0a75a':''}">${fmt(r.cash)}</b></div>`).join('')}<small class=mut>أقل نقطة متوقعة: ${fmt(FC.minCash)} (أسبوع ${FC.minWeek}). الافتراضات: المستخلصات تُصرف في ميعادها من غير تأخير عميل، والأجور واللوجستيات وفائدة القرض ثابتة على الوضع الحالي، ومفيش عقود أو مصاريف جديدة غير معلومة.</small></div>`;
  return c1+c2+c3+c4+c5+c6;}
 function comp(){return `<div class=card><h3>المنافسون</h3>${S.comp.map(c=>`<div class=line><span><b>${c.n}</b> <small>${c.kind==='aggr'?'بيخفض الأسعار':c.kind==='prem'?'سعر مميز':'متوازن'}</small></span><small>فوز ${c.w} · خسارة ${c.l}</small></div>`).join('')}</div>`;}
+let mgrTxt='',mgrBusy=false;
+function mgrCard(){const R=E.managerReport(S);const hasKey=!!localStorage.getItem('groqKey')&&!localStorage.getItem('groqBad');
+ const mk=R.mistakes.map(m=>`<div class=line><span>${m.sev>1?'🔴':'🟡'} ${esc(m.text)}</span><button onclick="A('tab','${m.tab}')">افتح</button></div>`).join('');
+ const wn=R.wins.map(w=>`<p class=ok>✅ ${esc(w)}</p>`).join('');
+ const sg=R.suggest.map(p=>`<div class=line><span>${p.icon} ${esc(p.text)}</span><button onclick="A('tab','${p.tab}')">نفّذ</button></div>`).join('');
+ return `<div class=card><h3>🧠 المدير: قرارات مقترحة</h3>${sg||'<p class=mut>مفيش حاجة عاجلة دلوقتي.</p>'}</div>
+ <div class=card><h3>🧠 المدير: أخطاء اتكررت منك</h3>${mk||'<p class=mut>لسه مفيش نمط خطأ متكرر — المدير بيراقب قراراتك.</p>'}${wn}<small class=mut>المدير بيتعلم من قراراتك الفعلية (تسعير، شراء فوري، فواتير، كاش، مخزن). كل الأرقام من محرك اللعبة وبتشتغل من غير نت.</small></div>
+ <div class=card><h3>💬 كلام المدير (اختياري بجروك)</h3>${mgrTxt?`<p>${esc(mgrTxt)}</p>`:`<p class=mut>${hasKey?'اضغط عشان المدير يلخصلك الوضع بكلامه.':'ضيف مفتاح جروك المجاني (من تاب الإعدادات) عشان المدير يكتبلك النصيحة بصياغة شخصية. من غيره النصايح اللي فوق شغالة كاملة.'}</p>`}${hasKey?`<button onclick="A('mgrAsk')" ${mgrBusy?'disabled':''}>${mgrBusy?'بيكتب...':'اسأل المدير'}</button>`:''}<small class=mut>جروك بيكتب الصياغة بس من الحقائق اللي المحرك حسبها، ومبيضيفش أرقام من عنده.</small></div>`;}
 function ai(){const pr=E.priorities(S),d=E.weekDigest(S),r=E.roi(S).slice(0,8);
  return `<div class=card><h3>🎯 أولويات المدير</h3><p class=mut>ترتيب تلقائي من حالة الشركة الفعلية — الأعلى أهمية أولاً.</p>${pr.map(p=>`<div class=line><span>${p.icon} ${esc(p.text)}</span><button onclick="A('tab','${p.tab}')">افتح</button></div>`).join('')}</div>
  <div class=card><h3>📊 ملخص الأسبوع</h3>${d?`<div class=line><span>الأسبوع ${d.week}</span><b>${d.off?'إجازة':''}</b></div>
@@ -228,7 +244,7 @@ function ai(){const pr=E.priorities(S),d=E.weekDigest(S),r=E.roi(S).slice(0,8);
  ${d.notes.length?`<p class=mut>${d.notes.map(esc).join('<br>')}</p>`:''}
  <p>التركيز المقترح: ${d.focus.icon} ${esc(d.focus.text)}</p>`:'<p class=mut>قدّم أسبوعاً عشان يبدأ الملخص.</p>'}</div>
  <div class=card><h3>💹 الاستثمارات المقترحة</h3><p class=mut>الاسترداد = التكلفة ÷ العائد الأسبوعي المتوقع من أرقام شركتك الحالية.</p>${r.map(x=>`<div class=line><span>${esc(x.name)}<br><small class=mut>${esc(x.note)}</small></span><b>${x.payback?x.payback+' أسبوع':(x.kind==='res'?'نقاط بحث':'—')}</b></div>`).join('')||'<p class=mut>لا اقتراحات حالياً.</p>'}</div>
- <div class=card><h3>مدير الذكاء الاصطناعي</h3>${E.directorNote(S).map(n=>`<p>• ${esc(n)}</p>`).join('')}<small>عروض بسعر منخفض: ${S.dir.low} · قرارات: ${S.dir.decisions} · تأخيرات: ${S.dir.late}</small></div>
+ ${mgrCard()}
  <div class=card><h3>المستشار</h3>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div>
  <div class=card><h3>✨ سيناريوهات الذكاء الاصطناعي</h3><p class=mut>اللعبة شغالة كاملة ببنك سيناريوهات محلي ضخم بيتجدد بالتناوب من غير تكرار، والذكاء الاصطناعي ده إضافة اختيارية مش شرط.</p><p class=mut>لو حابب سيناريوهات لايف (مجانًا عبر Groq): اعمل حساب مجاني على console.groq.com ← API Keys ← اعمل مفتاح وانسخه هنا.</p><p class=warn>⚠️ مهم: ده مفتاحك الشخصي المجاني من Groq — مش مفتاح مدفوع ومش مشترك مع حد. بيتخزن على جهازك بس (مش بيتحط في ملفات اللعبة ولا النسخة)، والطلبات بتروح من متصفحك لـ Groq مباشرة من غير أي وسيط. تقدر تمسحه من هنا أو تلغيه نهائيًا من console.groq.com في أي وقت. الذكاء الاصطناعي بيكتب نصوص المواقف فقط — الأرقام والميكانيكا دايمًا من المحرك المحلي.</p>
  ${localStorage.getItem('groqKey')?`<div class=line><span class=ok>✅ التوليد اللايف شغال${localStorage.getItem('groqBad')?' <b class=neg>(المفتاح مترفوض — جدده)</b>':''}</span><span><button onclick="A('groqNow')">ولّد دلوقتي</button> <button onclick="A('groqKeyDel')">امسح المفتاح</button></span></div>`:`<div class=row><input id=groqKey type=text dir=ltr placeholder="gsk_..." autocomplete=off spellcheck=false style="font-family:monospace;letter-spacing:.5px"><button onclick="A('groqKeySave')">احفظ المفتاح</button></div>`}</div>`;}
