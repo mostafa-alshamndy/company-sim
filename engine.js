@@ -667,6 +667,38 @@ function orderDue(s,o,R){ // returns true if the order stays pending
 function processSupplierOrders(s,R,legacy=true){ if(s.orders&&s.orders.length){const due=s.orders.filter(o=>o.arrive<=s.week&&(legacy||o.tier));s.orders=s.orders.filter(o=>o.arrive>s.week||(!legacy&&!o.tier));
   for(const o of due){if(orderDue(s,o,R))s.orders.push(o);else orderArrive(s,o,R);}}}
 
+function applyReadyMix(s){
+ // pour produced concrete first: each م³ replaces 0.35 طن أسمنت + 0.7 م³ زلط + 0.35 م³ رمل in this week's trio stages (+3% سرعة صب)
+ for(const p of s.projects){const st=stageNeed(s,p);if(!st||!st[2].cement||!st[2].agg||!st[2].sand)continue;if(!(s.inv.conc>0))continue;
+  const maxU=Math.min(s.inv.conc,(st[2].cement/st[1])/0.35,(st[2].agg/st[1])/0.7,(st[2].sand/st[1])/0.35);
+  if(maxU>0.01){s.inv.conc-=maxU;s.inv.cement=(s.inv.cement||0)+maxU*0.35;s.inv.agg=(s.inv.agg||0)+maxU*0.7;s.inv.sand=(s.inv.sand||0)+maxU*0.35;p._concWk=s.week;p.concUsed=(p.concUsed||0)+maxU;
+   if(!p._concLog){p._concLog=1;s.log.unshift('محطتك بتورد خرسانة جاهزة لموقع '+typeOf(s,p.type).name+' — صب أسرع وأرخص من شراء الخامات منفصلة.');}}}
+ }
+
+// Estimate work with unlimited raw stock on a copy. Reuse crew, gate and material rules,
+// then compare the net requirement for all sites with the same shared inventory.
+export function weekMaterialPlan(s){
+ if(s.sector!=='contracting'||!s.projects.length)return [];
+ const sim={...s,projects:JSON.parse(JSON.stringify(s.projects)),inv:{...s.inv},log:[]};
+ const buffer={};
+ for(const p of sim.projects){for(const [m,q] of Object.entries(stageNeed(sim,p)?.[2]||{}))buffer[m]=(buffer[m]||1)+q;}
+ if(!Object.keys(buffer).length)return [];
+ Object.assign(sim.inv,buffer);
+ const due={};
+ for(const o of s.orders||[]){if(o.arrive<=s.week)due[o.mat]=(due[o.mat]||0)+o.qty;}
+ applyReadyMix(sim);
+ const cap=s.stopWeek>0?0:capacity(s)*(s.sickWeeks>0?.7:1)*(s.equipDown>0?.85:1);
+ const alloc=allocCrew(sim,cap);
+ sim.projects.forEach((p,i)=>{if(stageNeed(sim,p))projectProgress(sim,p,alloc[i]);});
+ const rows=[];
+ for(const [id,start] of Object.entries(buffer)){
+  const need=start-sim.inv[id];if(need<=1e-7)continue;
+  const have=s.inv[id]||0;
+  rows.push({id,need,have,missing:Math.max(0,need-have),due:due[id]||0});
+ }
+ return rows.sort((a,b)=>Number(b.missing>1e-7)-Number(a.missing>1e-7));
+}
+
 export function advance(s){
  if(s.over||s.event)return;ensureRoster(s);s.debt=s.debt||{bal:0};const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
  runCaseJobs(s,R);processSupplierOrders(s,R);
@@ -689,11 +721,7 @@ export function advance(s){
    else{const pct=Math.round((b/best.cb-1)*100);why='سعرك كان أعلى من عرض '+best.c.n+' ('+fmt(best.cb)+') بنسبة '+pct+'%. سعر الفائز = '+Math.round(best.cb/o.fair*100)+'% من التكلفة العادلة.';}
    s.log.unshift('خسرت '+t.name+' لـ '+best.c.n+': '+why);R.notes.push('خسرت '+t.name+': '+why);}
   s.offers=s.offers.filter(x=>x.id!==o.id);delete s.bids[o.id];}
- // pour produced concrete first: each م³ replaces 0.35 طن أسمنت + 0.7 م³ زلط + 0.35 م³ رمل in this week's trio stages (+3% سرعة صب)
- for(const p of s.projects){const st=stageNeed(s,p);if(!st||!st[2].cement||!st[2].agg||!st[2].sand)continue;if(!(s.inv.conc>0))continue;
-  const maxU=Math.min(s.inv.conc,(st[2].cement/st[1])/0.35,(st[2].agg/st[1])/0.7,(st[2].sand/st[1])/0.35);
-  if(maxU>0.01){s.inv.conc-=maxU;s.inv.cement=(s.inv.cement||0)+maxU*0.35;s.inv.agg=(s.inv.agg||0)+maxU*0.7;s.inv.sand=(s.inv.sand||0)+maxU*0.35;p._concWk=s.week;p.concUsed=(p.concUsed||0)+maxU;
-   if(!p._concLog){p._concLog=1;s.log.unshift('محطتك بتورد خرسانة جاهزة لموقع '+typeOf(s,p.type).name+' — صب أسرع وأرخص من شراء الخامات منفصلة.');}}}
+ applyReadyMix(s);
  // work
  let cap=capacity(s)*(s.sickWeeks>0?0.7:1);if(s.sickWeeks>0)s.sickWeeks--;
  if(s.equipDown>0){cap*=0.85;s.equipDown--;}let any=false;
