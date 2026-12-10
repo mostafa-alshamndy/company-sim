@@ -288,7 +288,7 @@ function forecastCard(){const F=E.materialForecast(S,3);if(!F)return '';
   if(tooLate.length)late.push({r,qty:tooLate.reduce((a,p)=>a+p.short,0),weeks:wkList(tooLate)});
   if(onTime.length&&r.lead)order.push({r,qty:onTime.reduce((a,p)=>a+p.short,0),weeks:wkList(onTime),arrive:S.week+r.lead});}
  const item=x=>{const it=PRICES.items[x.r.id];return `${esc(it.label)} ×<bdi>${planQty(x.qty,true)}</bdi> ${esc(it.unit)} <small>(${x.weeks})</small>`;};
- const guidance=(late.length||order.length)?`${order.length?`<p style="color:#7dd3a7">🚚 اطلب دلوقتي بالتوريد العادي عشان يلحق في ميعاده: ${order.map(x=>item(x)+` <small>(يوصل أسبوع ${x.arrive})</small>`).join(' · ')}</p>`:''}${late.length?`<p style="color:#f08e83">⛔ مش هيلحق بالتوريد العادي: ${late.map(item).join(' · ')} — التغطية بالشراء الفوري +8% وإلا الشغل ممكن يقف.</p>`:''}`:`<p class=ok>✅ المخزون والتوريدات المتعاقد عليها بتغطي الـ٣ أسابيع الجاية.</p>`;
+ const guidance=(late.length||order.length)?`${order.length?`<p style="color:#7dd3a7">⚡ اطلب دلوقتي بالتوريد العادي عشان يلحق في ميعاده: ${order.map(x=>item(x)+` <small>(يوصل أسبوع ${x.arrive})</small>`).join(' · ')}</p>`:''}${late.length?`<p style="color:#f08e83">⛔ مش هيلحق بالتوريد العادي: ${late.map(item).join(' · ')} — التغطية بالشراء الفوري +8% وإلا الشغل ممكن يقف.</p>`:''}`:`<p class=ok>✓ المخزون والتوريدات المتعاقد عليها بتغطي الـ٣ أسابيع الجاية.</p>`;
  const wkHtml=F.weeks.map((w,i)=>{
   const rows=F.rows.filter(r=>r.per[i].need>1e-7||r.per[i].inc>1e-7);
   if(!rows.length)return `<div class=material-title><b>أسبوع ${w}${i===0?' · الحالي':''}</b><strong class=ok>مفيش احتياج مقرر</strong></div>`;
