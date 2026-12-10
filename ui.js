@@ -12,8 +12,13 @@ const $=s=>document.querySelector(s);const fmt=E.fmt;
 const KEY='companySimSave1';let S=null,tab='home',sel=null,scene=null,sceneKey='',wiz={sector:'contracting',cap:1,staff:null,name:''};
 let upd={phase:'idle',msg:'',info:null};
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-function save(){if(S){S.lastSeen=Date.now();localStorage.setItem(KEY,JSON.stringify(S));}}
+const BK0='companySimBackup0',BK1='companySimBackup1',BKW='companySimBackupWeek';
+function save(){if(S){S.lastSeen=Date.now();localStorage.setItem(KEY,JSON.stringify(S));
+ try{const bw=Number(localStorage.getItem(BKW)||-1);if(S.week!==bw){const slot=Number(localStorage.getItem(BKW+'s')||0);
+  localStorage.setItem(slot?BK1:BK0,JSON.stringify(S));localStorage.setItem(BKW,String(S.week));localStorage.setItem(BKW+'s',String(1-slot));}}catch(e){}}}
 function load(){try{return JSON.parse(localStorage.getItem(KEY));}catch(e){return null;}}
+function bkList(){const out=[];for(const[k,tag]of[[BK0,'أ'],[BK1,'ب']]){try{const b=JSON.parse(localStorage.getItem(k));if(b&&typeof b.week==='number'&&b.name)out.push({key:k,tag,week:b.week,name:b.name,ts:b.lastSeen||0});}catch(e){}}return out.sort((a,b)=>b.week-a.week);}
+function bkRestore(k){try{const b=JSON.parse(localStorage.getItem(k));if(!b||typeof b.week!=='number'||typeof b.cash!=='number'||typeof b.name!=='string'||!b.sector||!SECTORS[b.sector])return null;return b;}catch(e){return null;}}
 window.__sim={get S(){return S;},E,go:t=>{tab=t;draw();},act:a=>actions[a.k](...(a.a||[])),draw,save};
 const actions={
  setSector(id){wiz.sector=id;wiz.staff=null;draw();},setCap(i){wiz.cap=i;draw();},
@@ -56,7 +61,7 @@ const actions={
  selel(k){selEl=k;draw();},
  focus(id){const p=S.projects.find(x=>x.id===sel)||S.projects[0];const was=p.focus;const m=E.setWbsFocus(S,p.id,id);toast(m||(was===id?'ألغيت التركيز عن الحزمة':'⭐ الطاقم بيركّز على الحزمة دي (أولوية +25%)'));save();draw();},
  tutok(){S.tut=1;save();draw();},
- restart(){if(confirm('تبدأ شركة جديدة؟ بيانات الشركة الحالية هتتمسح.')){localStorage.removeItem(KEY);S=null;draw();}},
+ restart(){if(confirm('تبدأ شركة جديدة؟ بيانات الشركة الحالية هتتمسح.')){if(S){try{localStorage.setItem(BK1,localStorage.getItem(BK0)||'');localStorage.setItem(BK0,JSON.stringify(S));localStorage.setItem(BKW,String(S.week));localStorage.setItem(BKW+'s','1');}catch(e){}}localStorage.removeItem(KEY);S=null;draw();}},
  exportSave(){if(!S)return toast('لا يوجد تقدم محفوظ');save();
   try{const blob=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download='company-sim-save-week-'+S.week+'.json';document.body.appendChild(a);a.click();a.remove();
@@ -67,6 +72,7 @@ const actions={
   try{const d=JSON.parse(await f.text());
   if(!d||typeof d!=='object'||typeof d.week!=='number'||typeof d.cash!=='number'||typeof d.name!=='string'||!d.sector||!SECTORS[d.sector]||!Array.isArray(d.projects)||!d.bids||typeof d.bids!=='object'){toast('ملف الحفظ غير صالح');inp.value='';return;}
   S=d;save();inp.value='';sel=null;tab='home';draw();toast('تم استرجاع التقدم: '+S.name+' · الأسبوع '+S.week);}catch(e){toast('تعذر قراءة الملف');}},
+ restoreBk(k){const b=bkRestore(k);if(!b)return toast('النسخة الاحتياطية دي مش متاحة');S=b;save();sel=null;tab='home';draw();toast('اترجعت النسخة الاحتياطية: '+S.name+' · الأسبوع '+S.week);},
  async upd(){upd={phase:'checking',msg:UP.phaseMsg('checking'),info:null};draw();
   try{const info=await UP.checkForUpdate((ph,d)=>{upd.phase=ph;upd.msg=UP.phaseMsg(ph,d);draw();});upd.info=info;if(!info){upd.phase='uptodate';upd.msg=UP.phaseMsg('uptodate');}}
   catch(e){upd.phase='error';upd.msg='تعذر الفحص: '+((e&&e.message)||e);}draw();},
@@ -100,10 +106,11 @@ async function groqTopup(force){try{
 }catch(e){/* offline or bad response: local bank keeps covering silently */}}
 window.A=(k,...a)=>actions[k](...a);
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600);}
+function bkCard(){if(!bkOffer)return '';return `<div class=card><h3>🛟 استرجاع نسخة احتياطية</h3><p class=warn>مفيش حفظ أساسي سليم — لكن لقينا نسخة احتياطية تلقائية: <b>${esc(bkOffer.name)}</b> · الأسبوع ${bkOffer.week}.</p><button class=big onclick="A('restoreBk','${bkOffer.key}')">استرجاع النسخة الاحتياطية</button><small class=mut>أو ابدأ شركة جديدة من تحت.</small></div>`;}
 function wizard(){const P=SECTORS[wiz.sector];const st=wiz.staff||{...P.startStaff};let wage=0,n=0;for(const r in P.roles){wage+=(st[r]||0)*P.roles[r].wage/4.33;n+=st[r]||0;}
  const cap=P.capital[wiz.cap];const need=8*0.6;let cc=0;for(const r of P.needRoles)cc+=(st[r]||0)*P.roles[r].skill;
  let warn=n<3?'⚠️ الطاقم صغير جدًا ومش هتقدر تنفذ شغل.':(wage*8>cap*0.25?'⚠️ الأجور كبيرة: '+fmt(wage)+' أسبوعيًا هتضغط على الكاش.':(cc<4?'⚠️ طاقة التنفيذ ضعيفة.':'✅ الطاقم مناسب.'));
- return `<div class=card><h2>تأسيس شركة من الصفر</h2><label>اسم الشركة</label><input id=cname value="${esc(wiz.name)}" placeholder="مثال: الشمندي جروب">
+ return bkCard()+`<div class=card><h2>تأسيس شركة من الصفر</h2><label>اسم الشركة</label><input id=cname value="${esc(wiz.name)}" placeholder="مثال: الشمندي جروب">
  <label>المجال</label><div class=row>${Object.values(SECTORS).map(x=>`<button class="chip ${x.id===wiz.sector?'on':''}" onclick="A('setSector','${x.id}')">${x.icon} ${x.name}</button>`).join('')}</div>
  <label>رأس المال</label><div class=row>${P.capital.map((c,i)=>`<button class="chip ${i===wiz.cap?'on':''}" onclick="A('setCap',${i})">${fmt(c)} ج</button>`).join('')}</div>
  <label>الموظفين (الأجر الشهري)</label>${Object.entries(P.roles).map(([r,x])=>`<div class=line><span>${x.name} <small>${fmt(x.wage)} ج</small></span><span class=ctr><button onclick="A('staffDelta','${r}',-1)">−</button><b>${st[r]||0}</b><button onclick="A('staffDelta','${r}',1)">+</button></span></div>`).join('')}
@@ -120,7 +127,8 @@ ${(()=>{const L=E.liquidity(S);if(!L.low&&!(S.loan&&S.loan.bal>0))return '';retu
  <div class=card><h3>المستشار</h3><div class=row style="align-items:flex-start"><img src="${char_advisor}" style="width:64px;height:64px;border-radius:12px;background:#1a2436;flex:none"><div>${E.advisor(S).map(t=>`<p>• ${esc(t)}</p>`).join('')}</div></div></div>
  ${R?`<div class=card><h3>آخر أسبوع (${R.week})</h3>${R.notes.map(n=>`<p>• ${esc(n)}</p>`).join('')}</div>`:''}
  ${UP.isNativeApp()?`<div class=card><h3>🔄 تحديث التطبيق</h3><p class="${upd.phase==='error'?'neg':'mut'}">${esc(upd.msg||'اتأكد إنك على آخر نسخة بضغطة واحدة. تقدمك محفوظ بعد أي تحديث.')}</p>${upd.phase==='available'?'<button class=big onclick="A(\'updGo\')">⬇️ حمّل وثبّت النسخة الجديدة</button>':`<button onclick="A('upd')">🔍 فحص التحديثات</button>`}</div>`:''}
- <div class=card><h3>💾 حفظ واسترجاع التقدم</h3><p class=mut>نزّل نسخة من تقدمك كملف على موبايلك، واسترجعه في أي وقت أو على جهاز تاني.</p><div class=row><button onclick="A('exportSave')">⬇️ تنزيل ملف الحفظ</button><button onclick="document.getElementById('impfile').click()">⬆️ استرجاع من ملف</button></div><input type=file id=impfile accept="application/json,.json" style="display:none" onchange="A('importSave')"></div>
+ <div class=card><h3>💾 حفظ واسترجاع التقدم</h3><p class=mut>نزّل نسخة من تقدمك كملف على موبايلك، واسترجعه في أي وقت أو على جهاز تاني.</p><div class=row><button onclick="A('exportSave')">⬇️ تنزيل ملف الحفظ</button><button onclick="document.getElementById('impfile').click()">⬆️ استرجاع من ملف</button></div><input type=file id=impfile accept="application/json,.json" style="display:none" onchange="A('importSave')">
+ <h4>النسخ الاحتياطي التلقائي</h4><p class=mut>اللعبة بتحتفظ لوحدها بآخر نسختين احتياطيتين على جهازك كل أسبوع لعب — لو حصلت مشكلة في الحفظ الأساسي ترجع من هنا.</p>${bkList().map(b=>`<div class=line><span>نسخة ${b.tag}: ${esc(b.name)} <small>الأسبوع ${b.week}</small></span><button onclick="A('restoreBk','${b.key}')">استرجاع</button></div>`).join('')||'<p class=mut>لسه مفيش نسخ — هتتعمل تلقائيًا مع أول أسبوع جديد.</p>'}</div>
  <button class=big onclick="A('next')">⏭ قدّم أسبوع</button>`;}
 function govChip(g,price){const G=E.GOVS[g||'giza'];if(!G)return '';const lg=E.logWeekFor({gov:g,price:price||0});return `📍 ${G.name}${G.tier?` · نقل ~${fmt(lg)}/أسبوع · تجهيز ${Math.round(G.mob*100)}% مرة واحدة · ميزانية +${Math.round((G.bud-1)*100)}%`:' · بدون نقل إضافي'}`;}
 function mapCard(){if(S.sector!=='contracting')return '';const og={},pg={};for(const o of S.offers){const g=o.gov||'giza';og[g]=(og[g]||0)+1;}for(const p of S.projects){const g=p.gov||'giza';pg[g]=(pg[g]||0)+1;}
@@ -262,7 +270,7 @@ function dash(){const FS=E.finSummary(S),L=E.liquidity(S),CF=E.cashflow(S,12),FC
  <div class=card><h3>🎯 أولويات المدير</h3>${PR.map(p=>`<p>• ${esc(p.text)}</p>`).join('')}</div>`;}
 const V={home,dash,hq,res,offers,work,market,staff,fin,comp,ai,rep};
 function draw(){const root=$('#app');if(!S){root.innerHTML=wizard();return;}
- if(S.over){root.innerHTML=top()+`<div class="card ev"><h2>💥 إفلاس</h2><p>الكاش خلص ومقدرتش تسدد الالتزامات بعد ${S.week-1} أسبوع.</p><button class=big onclick="A('restart')">ابدأ شركة جديدة</button></div>`;return;}
+ if(S.over){const bo=bkList().find(b=>b.week<S.week);root.innerHTML=top()+(bo?`<div class=card><h3>🛟 فرصة تانية</h3><p>عندك نسخة احتياطية تلقائية من الأسبوع ${bo.week} — ارجع لها وجرّب قرارات مختلفة.</p><button class=big onclick="A('restoreBk','${bo.key}')">استرجاع نسخة الأسبوع ${bo.week}</button></div>`:'')+`<div class="card ev"><h2>💥 إفلاس</h2><p>الكاش خلص ومقدرتش تسدد الالتزامات بعد ${S.week-1} أسبوع.</p><button class=big onclick="A('restart')">ابدأ شركة جديدة</button></div>`;return;}
  root.innerHTML=top()+nav()+'<div id=body>'+V[tab]()+'</div>';
  if(tab==='work'){const cv=$('#cv');if(cv){if(!scene||scene.cv!==cv){scene=createScene(cv);scene.cv=cv;}
   const p=S.projects.find(x=>x.id===sel)||S.projects[0];
@@ -275,7 +283,8 @@ function draw(){const root=$('#app');if(!S){root.innerHTML=wizard();return;}
      if(e&&e.state==='ready'){const m=E.openGate(S,p,k);toast(m||(e.kind==='handover'?'تم طلب الاستلام الابتدائي':'تم اعتماد الصب، الطاقم بدأ'));save();draw();return;}}}
    selEl=k;draw();});scene.start();}}else if(scene){scene.stop();scene=null;}
 }
-S=load();if(S&&S.v!==E.VERSION)S=null;if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}draw();
+S=load();if(S&&S.v!==E.VERSION)S=null;
+let bkOffer=null;if(!S){const bl=bkList();if(bl.length)bkOffer=bl[0];}if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}draw();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.over){if(E.catchUp(S,Date.now())){save();draw();}}else if(S&&document.visibilityState==='hidden'){save();}});
 //phase2
 //p3
