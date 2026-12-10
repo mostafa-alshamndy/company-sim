@@ -779,6 +779,7 @@ export function advance(s){
   const fee=Math.round(Math.min(xv*0.01,wageWeek(s)));if(fee>0){moveCash(s,-(fee),'warehouse');R.over+=fee;R.notes.push('المخزن فوق طاقته ('+Math.round(load)+'/'+cap+'): مصاريف مناولة وتخزين إضافية '+fmt(fee)+' (بحد أقصى أسبوع أجور). وسّع المخزن في المقر.');}
   if(!s.whNoted){s.whNoted=1;s.log.unshift('قاعدة جديدة: للمخزن طاقة تخزين ('+cap+' وحدة) — اللي يزيد عنها بيكلّف مصاريف مناولة 1% أسبوعيًا. رشّح ترقية المخزن من المقر.');}}}
  if(s.loan&&s.loan.bal>0){const it=Math.round(s.loan.bal*s.loan.rate);moveCash(s,-(it),'interest');R.over=(R.over||0)+it;R.notes.push('فائدة القرض قصير الأجل: '+fmt(it)+' (رصيد القرض '+fmt(s.loan.bal)+').');}
+ if(s.emerg&&s.emerg.bal>0){const it=Math.round(s.emerg.bal*(s.emerg.rate||EMERG_RATE));if(it>0){s.emerg.bal+=it;R.notes.push('فائدة التمويل الطارئ ('+Math.round(EMERG_RATE*100)+'% أسبوعيًا): '+fmt(it)+' بتتراكم على الرصيد — الإجمالي '+fmt(Math.round(s.emerg.bal))+'.');}}
  // supplier deferred bills due this week — always collected (crisis path handles negative cash)
  if(s.bills&&s.bills.length){const due=s.bills.filter(b=>b.due<=s.week);s.bills=s.bills.filter(b=>b.due>s.week);
   for(const b of due){moveCash(s,-(b.amt),'supplierBill');R.mats=(R.mats||0)+b.amt;s.log.unshift('سداد فاتورة مورد آجلة: '+fmt(b.amt));
@@ -922,6 +923,40 @@ export function takeLoan(s){if(s.debt&&s.debt.bal>0)return 'مفيش قرض جد
  s.loan={bal:amt,rate:0.006,fee};moveCash(s,amt,'loanPrincipalIn');moveCash(s,-fee,'loanFee');s.log.unshift('قرض قصير الأجل '+fmt(amt)+' (رسوم '+fmt(fee)+'، فائدة 0.6% أسبوعيًا)');return null;}
 export function repayLoan(s){if(!s.loan||s.loan.bal<=0)return 'مفيش قرض.';const pay=Math.min(s.loan.bal,Math.max(0,Math.round(s.cash-wageWeek(s)*2)));if(pay<=0)return 'الكاش مش كفاية للسداد مع إبقاء احتياطي أسبوعين.';
  moveCash(s,-(pay),'loanPrincipal');s.loan.bal-=pay;s.log.unshift('سددت '+fmt(pay)+' من القرض');return null;}
+
+// ---- withdrawal guard: visible countdown + same-week recovery funding ----
+// The withdrawal rule lives in advance(): 3 straight weeks closing with negative cash and the client
+// of the biggest remaining contract cancels it (10% penalty). This exposes that countdown so the
+// player can act before pressing «قدّم أسبوع».
+export function withdrawalRisk(s){
+ if(s.sector!=='contracting'||!s.projects.length||(s.debtWeeks||0)<=0)return null;
+ let atRisk=null;for(const p of s.projects)if(!atRisk||(p.price-p.paid)>(atRisk.price-atRisk.paid))atRisk=p;
+ return {weeksLeft:3-(s.debtWeeks||0),name:typeOf(s,atRisk.type).name,client:atRisk.client,
+  remaining:Math.round(atRisk.price-atRisk.paid),penalty:Math.round((atRisk.price-atRisk.paid)*0.10),debt:Math.round((s.debt&&s.debt.bal)||0)};}
+// Same-week funding, priced higher than the regular loan (which is 0.6%/week + 2% fee and refuses debt):
+// 1) emergency finance secured by pending claims — cash now, 5% fee added to the balance, 2%/week
+//    capitalized until repaid;
+// 2) invoice discounting — collect a pending claim NOW at an 8% discount instead of waiting for its due week.
+export const EMERG_RATE=0.02,EMERG_FEE=0.05,DISC_FEE=0.08;
+export const emergencyCap=s=>Math.round(Math.max(50000,receivables(s)*0.5)/1000)*1000;
+export function emergencyInfo(s){const amt=emergencyCap(s);const fee=Math.round(amt*EMERG_FEE);
+ return {amt,fee,bal:amt+fee,rate:EMERG_RATE,active:s.emerg&&s.emerg.bal>0?Math.round(s.emerg.bal):0};}
+export function emergencyFinance(s){if(s.emerg&&s.emerg.bal>0)return 'سدّد التمويل الطارئ القائم الأول ('+fmt(Math.round(s.emerg.bal))+').';
+ const amt=emergencyCap(s);const fee=Math.round(amt*EMERG_FEE);
+ s.emerg={bal:amt+fee,rate:EMERG_RATE};moveCash(s,amt,'emergencyIn');
+ s.log.unshift('تمويل طارئ '+fmt(amt)+' بضمان المستخلصات (رسوم '+fmt(fee)+' على الرصيد، فائدة '+Math.round(EMERG_RATE*100)+'% أسبوعيًا بتتراكم لحد السداد).');return null;}
+export function repayEmergency(s){if(!s.emerg||s.emerg.bal<=0)return 'مفيش تمويل طارئ قائم.';
+ const pay=Math.min(Math.round(s.emerg.bal),Math.max(0,Math.round(s.cash-wageWeek(s)*2)));
+ if(pay<=0)return 'الكاش مش كفاية للسداد مع إبقاء احتياطي أجور أسبوعين.';
+ moveCash(s,-pay,'emergencyRepay');s.emerg.bal-=pay;s.log.unshift('سددت '+fmt(pay)+' من التمويل الطارئ'+(s.emerg.bal<=0?' — اتقفل بالكامل.':''));return null;}
+export function discountableClaims(s){const out=[];for(const p of [...s.projects,...(s.done||[])])(p.claims||[]).forEach((c,ci)=>{if(c.paid)return;
+ out.push({pid:p.id,ci,name:c.name,client:p.client,amt:Math.round(c.amt),due:c.due,fee:Math.round(c.amt*DISC_FEE),net:Math.round(c.amt*(1-DISC_FEE))});});
+ return out.sort((a,b)=>a.due-b.due);}
+export function discountClaim(s,pid,ci){const p=[...s.projects,...(s.done||[])].find(x=>x.id===pid);if(!p)return 'المشروع مش موجود';
+ const c=(p.claims||[])[ci];if(!c||c.paid)return 'المستخلص مش متاح';
+ const fee=Math.round(c.amt*DISC_FEE);c.paid=true;c.paidWeek=s.week;c.discounted=1;p.paid+=c.amt;
+ moveCash(s,c.amt-fee,'claimDiscount',p.id);
+ s.log.unshift('خصم مستخلص: '+c.name+' ('+p.client+') — استلمت '+fmt(c.amt-fee)+' دلوقتي بدل '+fmt(c.amt)+' أسبوع '+c.due+' (تكلفة الخصم '+fmt(fee)+').');return null;}
 export function liquidity(s){const w=wageWeek(s);const runway=w>0?s.cash/w:99;return {runway,rc:receivables(s),low:runway<3};}
 
 // ---- milestone rewards ----
