@@ -33,6 +33,15 @@ const PHASES={
  supply:{name:'أزمة خامات',price:1.10,demand:0.9,aggr:0,why:'الخامات شحيحة وأسعارها طالعة.'},
  pricewar:{name:'حرب أسعار',price:1,demand:1,aggr:0.10,why:'المنافسين بيخفضوا الأسعار بقوة لخطف العقود.'}};
 export const phases=PHASES;
+// 2-G market drift: seasonal pull per material group (week-of-year 0..51).
+// Construction demand peaks spring & autumn in Egypt (heat slows midsummer, year-end slows) -> prices rise into the season.
+// Fresh food supply tightens in summer heat -> food materials rise mid-year. Amplitudes kept small; economy stays knife-edge safe.
+const SEAS_F={
+ con:w=>Math.sin((w-12)/52*2*Math.PI)*0.004,
+ food:w=>Math.sin((w-26)/52*2*Math.PI)*0.003};
+const SEAS_GRP={steel:'con',cement:'con',agg:'con',sand:'con',form:'con',bricks:'con',finish:'con',conc:'con',meat:'food',chicken:'food',veg:'food',fish:'food',rice:'food',oil:'food'};
+export const mktInfo=(s,m)=>{const idx=(s.market&&s.market.idx[m])||1;const tr=(s.market&&s.market.tr&&s.market.tr[m])||idx;
+ return {idx,pct:Math.round((idx-1)*100),dir:idx>tr*1.003?1:idx<tr*0.997?-1:0,hist:(s.market&&s.market.hist&&s.market.hist[m])||[]};};
 export function newGame({sector,name,capitalIdx=1,staff,seed=Date.now()%100000}){
  const P=SECTORS[sector]; const s={v:VERSION,rng:seed|0,sector,name,week:1,cash:P.capital[capitalIdx],start:P.capital[capitalIdx],rep:10,
   staff:{},inv:{},equip:[],projects:[],offers:[],bids:{},done:[],debtWeeks:0,over:null,log:[],history:[],event:null,pendingNews:'',
@@ -482,7 +491,10 @@ export function advance(s){
  if(s.week%13===0){const tax=Math.max(2000,Math.round(s.taxAcc*0.02));s.cash-=tax;R.over=(R.over||0)+tax;s.taxAcc=0;
   R.notes.push('ضرائب وتأمينات وتراخيص ربع سنوية: '+fmt(tax)+' (2% من إجمالي التحصيلات، حد أدنى 2000). خصص لها من كل دفعة.');}
  // market evolution
- for(const m of P.materials){let i=s.market.idx[m];i*=1+(rnd(s)-0.5)*0.04+(ph.price-1)*0.15;s.market.idx[m]=clamp(i,0.7,1.8);}
+ s.market.tr=s.market.tr||{};s.market.hist=s.market.hist||{};
+ for(const m of P.materials){let i=s.market.idx[m];s.market.tr[m]=i;const seas=(SEAS_F[SEAS_GRP[m]||'con']||(()=>0))((s.week-1)%52);
+  i*=1+(rnd(s)-0.5)*0.04+(ph.price-1)*0.15+seas;i+=(1-i)*0.02;s.market.idx[m]=clamp(i,0.7,1.8);
+  const h=s.market.hist[m]=s.market.hist[m]||[];h.push(Math.round(s.market.idx[m]*1000)/1000);if(h.length>12)h.shift();}
  s.market.left--;if(s.market.left<=0){const ks=Object.keys(PHASES);let np=pick(s,ks);
   if(s.dir.hoard>3&&rnd(s)<0.3)np='supply';if(s.dir.low>3&&rnd(s)<0.4)np='pricewar';s.market.phase=np;s.market.left=3+Math.floor(rnd(s)*5);
   s.pendingNews='السوق: '+PHASES[np].name+'. '+PHASES[np].why;if(np==='pricewar'&&s.dir.low>3)s.pendingNews+=' (بسبب تسعيرك المنخفض المتكرر، المنافسين بدأوا يخفضوا).';}
