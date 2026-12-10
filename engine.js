@@ -48,9 +48,9 @@ export function newGame({sector,name,capitalIdx=1,staff,seed=Date.now()%100000})
  const P=SECTORS[sector]; const s={v:VERSION,rng:seed|0,sector,name,week:1,cash:P.capital[capitalIdx],start:P.capital[capitalIdx],rep:10,
   staff:{},inv:{},equip:[],projects:[],offers:[],bids:{},done:[],debtWeeks:0,debt:{bal:0},over:null,log:[],history:[],event:null,pendingNews:'',
   market:{phase:'stable',left:6,idx:{}},prices:{asOf:PRICES.asOf},
-  comp:[{n:'شركة الأمل',kind:'aggr',m:-0.08,w:0,l:0},{n:'مجموعة النخبة',kind:'prem',m:0.07,w:0,l:0},{n:'الشروق للمقاولات',kind:'bal',m:0,w:0,l:0}],
+  comp:[{n:'شركة الأمل',kind:'aggr',m:-0.03,w:0,l:0},{n:'مجموعة النخبة',kind:'prem',m:0.07,w:0,l:0},{n:'الشروق للمقاولات',kind:'bal',m:0,w:0,l:0}],
   dir:{risk:0,low:0,hoard:0,late:0,idle:0,bids:0,decisions:0,notes:[]},weekRep:null,nid:1,idleWeeks:0};
- if(sector==='restaurants'){s.comp=[{n:'مطعم الأمل',kind:'aggr',m:-0.08,w:0,l:0},{n:'كيتشن النخبة',kind:'prem',m:0.07,w:0,l:0},{n:'بيت الضيافة',kind:'bal',m:0,w:0,l:0}];}
+ if(sector==='restaurants'){s.comp=[{n:'مطعم الأمل',kind:'aggr',m:-0.03,w:0,l:0},{n:'كيتشن النخبة',kind:'prem',m:0.07,w:0,l:0},{n:'بيت الضيافة',kind:'bal',m:0,w:0,l:0}];}
  for(const r in P.roles) s.staff[r]=(staff&&staff[r]!=null)?staff[r]:(P.startStaff[r]||0);
  for(const m of P.materials){s.inv[m]=0;s.market.idx[m]=1;}
  ensureRoster(s);
@@ -61,10 +61,10 @@ export const itemPrice=(s,m)=>Math.round(PRICES.items[m].price*(s.market.idx[m]|
 export const wageWeek=s=>{const P=pack(s);let t=0;if(s.emps&&s.emps.length){for(const e of s.emps)t+=P.roles[e.role].wage/4.33*(e.wMul||1);}else for(const r in s.staff)t+=s.staff[r]*P.roles[r].wage/4.33;t*=wageMul(s);t*=1+wageBoost(s);for(const e of s.equip)t+=P.equipment.find(x=>x.id===e).upkeep/4.33*upkeepMul(s);return t+P.overhead/4.33;};
 export function capacity(s){const P=pack(s);let c=0;for(const r of P.needRoles)c+=s.staff[r]*P.roles[r].skill*expMul(s,r);const b=s.equip.reduce((a,e)=>(s.eqDown&&s.eqDown.id===e&&s.week<s.eqDown.until)?a:a+P.equipment.find(x=>x.id===e).boost,0);return c*crewSkillMul(s)*(1+b)*yardMul(s)*moraleMul(s);}
 const NOM=8;
-export function fairBreakdown(s,t){ // cost estimate at current prices: materials vs labour+overhead
+export function fairBreakdown(s,t){ // تقدير عادل بأسعار النهاردة: خامات + أجور الطاقم كاملة طوال مدة التنفيذ، وعليهم 10% مصاريف إدارية ومخاطر — زي التسعير الحقيقي في السوق
  let mats=0;for(const st of t.stages)for(const m in st[2])mats+=st[2][m]*itemPrice(s,m);
- const wk=t.stages.reduce((a,x)=>a+x[1],0);const labor=wk*(wageWeek(s)*0.7*Math.min(1.5,t.size+0.3));
- return {mats:Math.round(mats),labor:Math.round(labor),total:Math.round(mats+labor)};}
+ const wk=t.stages.reduce((a,x)=>a+x[1],0);const labor=wk*wageWeek(s);
+ return {mats:Math.round(mats),labor:Math.round(labor),total:Math.round((mats+labor)*1.15)};}
 export function fairCost(s,t){return fairBreakdown(s,t).total;}
 export function stageShortage(s,p){ // what is missing to finish the current stage
  const t=typeOf(s,p.type);const st=t.stages[p.stage];if(!st)return {};
@@ -104,17 +104,27 @@ function tryDirectAward(s,R){
  const fair=Math.round(fairCost(s,t)*(gov?GOVS[gov].bud:1)*resBudMul(s)/1000)*1000;
  const margin=0.25+rnd(s)*0.10; // reputation premium: 25-35% over fair cost
  const price=Math.round(fair*(1+margin)/1000)*1000;
- const deadline=Math.round(t.stages.reduce((a,x)=>a+x[1],0)*1.25);
+ const deadline=Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.5+rnd(s)*0.3));
  const client=pick(s,P.clients);
  s.event={id:'award',t:'⭐ إسناد مباشر بفضل سمعتك',d:'العميل '+client+' كلمك مباشرة من غير مناقصة، عشان سمعتك ('+rep+') وشغلك اللي شافه. عارض عليك: '+t.name+' بسعر '+fmt(price)+' — هامش حوالي '+Math.round(margin*100)+'% فوق التكلفة العادلة، ومافيش منافسين. المدة '+deadline+' أسبوع. السمعة الحلوة بتجيب شغل.',o:[{t:'اقبل الإسناد المباشر'},{t:'اعتذر بلباقة'}],awd:{type:t.id,client,gov,price,deadline}};
  R.notes.push('⭐ إسناد مباشر: '+client+' عرض '+t.name+' بفضل السمعة ('+rep+').');
 }
+export function paySchedule(s,t,price){ // المستخلصات بوزن التكلفة: كل بند يتدفع بنصيبه من تكلفة الشغل الفعلية (خامات بأسعار النهاردة + أجور مدته)، فكل مستخلص يجي بنفس هامش ربح العقد كله
+ const P=pack(s);const pool=price*(1-P.terms.advance-P.terms.retention);
+ const lw=wageWeek(s);const prev={};const w=[];
+ for(const[si,frac]of t.pay){const st=t.stages[si];const df=Math.max(0,frac-(prev[si]||0));prev[si]=frac;
+  let mc=0;for(const m in st[2])mc+=st[2][m]*itemPrice(s,m);
+  w.push(df*(mc+st[1]*lw));}
+ const sum=w.reduce((a,x)=>a+x,0)||1;let acc=0;const out=w.map((x,i)=>{
+  if(i===w.length-1)return Math.round(pool-acc);
+  const a=Math.round(pool*x/sum/100)*100;acc+=a;return a;});
+ return out;}
 export function spawnOffers(s){
  const P=pack(s);const ph=PHASES[s.market.phase];const n=clamp(Math.round((1+rnd(s)*2)*ph.demand),0,4);
  for(let i=0;i<n&&s.offers.length<6;i++){const t=pick(s,P.contractTypes.filter(x=>x.minRep<=s.rep+10));
   const fc=fairCost(s,t);const client=pick(s,P.clients);
   const gov=s.sector==='contracting'?pickGov(s):null;const bm=gov?GOVS[gov].bud:1;
-  const km=resBudMul(s);s.offers.push({id:s.nid++,type:t.id,client,gov,budget:Math.round(fc*bm*km*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc*bm*km/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.15+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
+  const km=resBudMul(s);s.offers.push({id:s.nid++,type:t.id,client,gov,budget:Math.round(fc*bm*km*(1.2+rnd(s)*0.45)/1000)*1000,fair:Math.round(fc*bm*km/1000)*1000,deadline:Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.5+rnd(s)*0.3)),ttl:2+Math.floor(rnd(s)*2),penalty:0.01+rnd(s)*0.01});}
 }
 
 // ---- restaurant tables: real seats, built with a delay, paid on tap
@@ -322,7 +332,7 @@ export const EVENTS={
  viral:{sectors:['restaurants'],tip:'نصيحة المستشار: +4 سمعة مقابل 8000 استثمار ممتاز لو الكاش يسمح؛ السمعة ترفع زبائن الصالة وفرص كسب العقود.',make:s=>sv(s,'viral',{amount:fmt(8000),company:s.name}),apply:(s,e,i)=>{if(i===0&&s.cash>=8000){s.cash-=8000;s.rep+=4;return 'السمعة +4.';}s.rep+=1;return 'السمعة +1 بس.';}},
  award:{when:()=>false,tip:'نصيحة المستشار: الإسناد المباشر جاي من سمعتك بس — هامش أعلى من غير منافسة. اقبله لو عندك طاقة فاضية، واعتذر بلباقة لو مش قادر عشان متضرش العلاقة.',apply:(s,e,i)=>{const a=e.awd;const P=pack(s);
   if(i!==0){s.awdCd=s.week+3;return 'اعتذرت بلباقة. العلاقة محفوظة والسمعة ماتأثرتش.';}
-  const pr={id:s.nid++,type:a.type,client:a.client,gov:a.gov,price:a.price,stage:0,acc:0,paid:0,advance:a.price*P.terms.advance,ret:a.price*P.terms.retention,started:s.week,deadline:a.deadline,snap:[],quality:1,costToDate:0};
+  const pr={id:s.nid++,type:a.type,client:a.client,gov:a.gov,price:a.price,stage:0,acc:0,paid:0,advance:a.price*P.terms.advance,ret:a.price*P.terms.retention,started:s.week,deadline:a.deadline,snap:[],quality:1,costToDate:0};pr.payAmt=paySchedule(s,typeOf(s,a.type),a.price);
   s.projects.push(pr);s.cash+=pr.advance;pr.paid+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});
   const mob=a.gov?mobCostFor(s,a.gov,a.price):0;if(mob>0){s.cash-=mob;pr.mobCost=mob;}
   s.awdCd=s.week+6;s.dir.awd=(s.dir.awd||0)+1;s.dir.c=(s.dir.c||0)+1;
@@ -371,12 +381,12 @@ export function resolveEvent(s,i){const e=s.event;if(!e)return;const msg=EVENTS[
 
 // ===== HQ campus (Phase 1): 6 buildings, 30 levels each, week-based upgrades, cash speed-ups. Offline-safe: costs are paid up front, timers resolve inside advance(). =====
 export const HQ_B={
- office:{name:'المكتب الإداري',icon:'🏢',base:60000,g:1.28,desc:'مشروع متزامن إضافي كل 5 مستويات، وسابقة أعمال أقوى في الترسية.'},
- yard:{name:'ساحة المعدات',icon:'🏗️',base:50000,g:1.28,desc:'+3% طاقة تنفيذ لكل مستوى.'},
- wh:{name:'المخزن',icon:'📦',base:45000,g:1.28,desc:'خصم شراء خامات 0.5% لكل مستوى (حتى 15%)، وتلف أقل.'},
- plant:{name:'محطة الخرسانة',icon:'🛢️',base:120000,g:1.28,desc:'خصم إضافي على الخرسانة والحديد 0.6% لكل مستوى (حتى 18%).'},
- wksh:{name:'الورشة',icon:'🔧',base:55000,g:1.28,desc:'-2% صيانة المعدات لكل مستوى (حتى 50%).'},
- house:{name:'سكن العمال',icon:'🏠',base:65000,g:1.28,desc:'-1% أجور لكل مستوى (حتى 25%)، ومعنويات أعلى.'}};
+ office:{name:'المكتب الإداري',icon:'🏢',base:60000,g:1.22,desc:'مشروع متزامن إضافي كل 5 مستويات، وسابقة أعمال أقوى في الترسية.'},
+ yard:{name:'ساحة المعدات',icon:'🏗️',base:50000,g:1.22,desc:'+3% طاقة تنفيذ لكل مستوى.'},
+ wh:{name:'المخزن',icon:'📦',base:45000,g:1.22,desc:'خصم شراء خامات 0.5% لكل مستوى (حتى 15%)، وتلف أقل.'},
+ plant:{name:'محطة الخرسانة',icon:'🛢️',base:120000,g:1.22,desc:'خصم إضافي على الخرسانة والحديد 0.6% لكل مستوى (حتى 18%).'},
+ wksh:{name:'الورشة',icon:'🔧',base:55000,g:1.22,desc:'-2% صيانة المعدات لكل مستوى (حتى 50%).'},
+ house:{name:'سكن العمال',icon:'🏠',base:65000,g:1.22,desc:'-1% أجور لكل مستوى (حتى 25%)، ومعنويات أعلى.'}};
 export const HQ_MAX=30;
 export const hqLvl=(s,id)=>(s.hq&&s.hq.b[id])||0;
 export function hqCost(s,id){const B=HQ_B[id];return Math.round(B.base*Math.pow(B.g,hqLvl(s,id))/1000)*1000;}
@@ -439,12 +449,12 @@ export function advance(s){
  // idle detection
  // resolve tenders
  for(const o of [...s.offers]){const b=s.bids[o.id];if(b==null)continue;const t=typeOf(s,o.type);let best=null;
-  for(const c of s.comp){if(rnd(s)<0.35)continue;const adapt=c.m+ph.aggr+(rnd(s)-0.5)*0.08;const cb=o.fair*(1.20+adapt);
+  for(const c of s.comp){if(rnd(s)<0.35)continue;const adapt=c.m+ph.aggr+(rnd(s)-0.5)*0.08;const cb=o.fair*(1.25+adapt);
    if(!best||cb<best.cb)best={c,cb};}
   if(!best)best={c:{n:'لا أحد',l:0,w:0},cb:o.fair*1.32};
   const myScore=b*(1-clamp(s.rep,0,100)/700);const oppScore=best.cb;
   if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({id:s.nid++,type:o.type,client:o.client,gov:o.gov,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
-   const pr=s.projects[s.projects.length-1];s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});const mob=mobCostFor(s,o.gov,b);if(mob>0){s.cash-=mob;R.over+=mob;pr.mobCost=mob;R.notes.push('تجهيز ونقل معدات لموقع '+govOf({gov:o.gov}).name+': '+fmt(mob)+' (مرة واحدة عند الترسية).');}
+   const pr=s.projects[s.projects.length-1];pr.payAmt=paySchedule(s,t,b);s.cash+=pr.advance;pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});const mob=mobCostFor(s,o.gov,b);if(mob>0){s.cash-=mob;R.over+=mob;pr.mobCost=mob;R.notes.push('تجهيز ونقل معدات لموقع '+govOf({gov:o.gov}).name+': '+fmt(mob)+' (مرة واحدة عند الترسية).');}
   s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
    R.notes.push('دفعة مقدمة ('+Math.round(P.terms.advance*100)+'%): '+fmt(pr.advance)+'. المحتجز ('+Math.round(P.terms.retention*100)+'%): '+fmt(pr.ret)+' يُفرج بعد الاستلام.');
    R.notes.push('باقي القيمة مستخلصات عند إتمام كل بند في جدول الدفعات، وتُصرف بعد اعتماد الاستشاري بـ'+(P.terms.payLag?P.terms.payLag[0]+'-'+P.terms.payLag[1]:'2-4')+' أسابيع. خطط للكاش في الفترات دي.');
@@ -474,7 +484,7 @@ export function advance(s){
   const sch=t.pay||[];sch.forEach((it,ci)=>{if(p.claimed&&p.claimed[ci])return;const[si,frac,nm,pct]=it;const stw=t.stages[si][1];
    const doneIt=p.stage>si||(p.stage===si&&p.acc>=stw*frac-1e-9)||p.stage>=t.stages.length;
    if(doneIt){(p.claimed=p.claimed||[])[ci]=1;
-    const amt=ci===sch.length-1?Math.round(p.price-p.advance-p.ret-(p.claimedAmt||0)):Math.round(pct/100*p.price);
+    const amt=ci===sch.length-1?Math.round(p.price-p.advance-p.ret-(p.claimedAmt||0)):(p.payAmt&&p.payAmt[ci]!=null?p.payAmt[ci]:Math.round(pct/100*p.price));
     p.claimedAmt=(p.claimedAmt||0)+amt;
     const lag=P.terms.payLag?P.terms.payLag[0]+Math.floor(rnd(s)*(P.terms.payLag[1]-P.terms.payLag[0]+1)):2+Math.floor(rnd(s)*2);
     (p.claims=p.claims||[]).push({name:nm,amt,due:s.week+lag});
@@ -765,7 +775,7 @@ export function catchUp(s,now){
    while(p.acc>=st[1]-1e-9&&p.stage<t.stages.length){p.snap.push({week:s.week,stage:p.stage,pct:Math.round(100*(p.stage+1)/t.stages.length)});A.stages.push(t.name+': '+st[0]);p.stage++;p.acc=0;if(p.stage>=t.stages.length)break;}
    const sch=t.pay||[];sch.forEach((it,ci)=>{if(p.claimed&&p.claimed[ci])return;const[si,frac,nm,pct]=it;const stw=t.stages[si][1];
     if(p.stage>si||(p.stage===si&&p.acc>=stw*frac-1e-9)||p.stage>=t.stages.length){(p.claimed=p.claimed||[])[ci]=1;
-     const amt=ci===sch.length-1?Math.round(p.price-p.advance-p.ret-(p.claimedAmt||0)):Math.round(pct/100*p.price);p.claimedAmt=(p.claimedAmt||0)+amt;
+     const amt=ci===sch.length-1?Math.round(p.price-p.advance-p.ret-(p.claimedAmt||0)):(p.payAmt&&p.payAmt[ci]!=null?p.payAmt[ci]:Math.round(pct/100*p.price));p.claimedAmt=(p.claimedAmt||0)+amt;
      const lag=P.terms.payLag?P.terms.payLag[0]+Math.floor(rnd(s)*(P.terms.payLag[1]-P.terms.payLag[0]+1)):3;
      (p.claims=p.claims||[]).push({name:nm,amt,due:s.week+lag});A.milestones.push(nm+' ('+fmt(amt)+')');}});
    if(p.stage>=t.stages.length){if(p.ret>0)(p.claims=p.claims||[]).push({name:'الإفراج عن المحتجز',amt:Math.round(p.ret),due:s.week+2});
