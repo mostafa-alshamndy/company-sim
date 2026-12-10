@@ -111,7 +111,7 @@ export function buy(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')re
  if(lead>0){(s.orders=s.orders||[]).push({mat:m,qty:q,cost:c,placed:s.week,arrive:s.week+lead});
   s.log.unshift('طلب توريد: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' — يوصل أسبوع '+(s.week+lead)+' (مدة التوريد '+lead+' أسبوع). محتاجها فورًا؟ الشراء الفوري متاح بعلاوة 8%.');}
  else s.inv[m]+=q;return null;}
-export function buyNow(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.08);if(c>s.cash)return 'الكاش مش كفاية (السعر الفوري +8%)';s.cash-=c;s.inv[m]+=q;
+export function buyNow(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.08);if(c>s.cash)return 'الكاش مش كفاية (السعر الفوري +8%)';s.cash-=c;s.inv[m]+=q;s.dir.rush=(s.dir.rush||0)+1;s.dir.rushPrem=(s.dir.rushPrem||0)+Math.round(c-c/1.08);
  if(MAT_LEAD[m])s.log.unshift('شراء فوري من السوق المحلي: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+8% علاوة الفورية).');return null;}
 export function cancelOrder(s,i){const o=(s.orders||[])[i];if(!o)return 'الطلب مش موجود';if(o.placed!==s.week)return 'الطلب اتأكد عند المورد ومبقاش ينفع يلغى (الإلغاء متاح نفس أسبوع الطلب بس)';s.cash+=o.cost;s.orders.splice(i,1);s.log.unshift('ألغيت طلب توريد '+o.qty+' '+PRICES.items[o.mat].label+' واترد كامل المبلغ.');return null;}
 export function deferCap(s){return Math.round(Math.max(50000,s.start*0.15));}
@@ -481,7 +481,7 @@ export function advance(s){
  // supplier deferred bills due this week — always collected (crisis path handles negative cash)
  if(s.bills&&s.bills.length){const due=s.bills.filter(b=>b.due<=s.week);s.bills=s.bills.filter(b=>b.due>s.week);
   for(const b of due){s.cash-=b.amt;R.mats=(R.mats||0)+b.amt;s.log.unshift('سداد فاتورة مورد آجلة: '+fmt(b.amt));
-   if(s.cash<0){s.rep-=2;s.deferBlock=s.week+8;R.notes.push('⚠️ سداد فاتورة آجلة '+fmt(b.amt)+' دخّلك في السالب — المورد وقف البيع بالأجل 8 أسابيع والسمعة -2.');}
+   if(s.cash<0){s.dir.lateBill=(s.dir.lateBill||0)+1;s.rep-=2;s.deferBlock=s.week+8;R.notes.push('⚠️ سداد فاتورة آجلة '+fmt(b.amt)+' دخّلك في السالب — المورد وقف البيع بالأجل 8 أسابيع والسمعة -2.');}
    else R.notes.push('سداد فاتورة مورد آجلة: '+fmt(b.amt)+'.');}}
  // site logistics for out-of-town projects
  {const lg=logisticsWeek(s);if(lg>0){s.cash-=lg;R.over=(R.over||0)+lg;R.notes.push('نقل ولوجستيات مواقع خارج الجيزة والقاهرة: '+fmt(lg)+'.');}}
@@ -490,6 +490,7 @@ export function advance(s){
  s.taxAcc=(s.taxAcc||0)+R.rev;
  if(s.week%13===0){const tax=Math.max(2000,Math.round(s.taxAcc*0.02));s.cash-=tax;R.over=(R.over||0)+tax;s.taxAcc=0;
   R.notes.push('ضرائب وتأمينات وتراخيص ربع سنوية: '+fmt(tax)+' (2% من إجمالي التحصيلات، حد أدنى 2000). خصص لها من كل دفعة.');}
+ {const ww=wageWeek(s);if(s.cash<ww*2)s.dir.thin=(s.dir.thin||0)+1;if(s.sector==='contracting'&&stockLoad(s)>whCap(s))s.dir.over=(s.dir.over||0)+1;}
  // market evolution
  s.market.tr=s.market.tr||{};s.market.hist=s.market.hist||{};
  for(const m of P.materials){let i=s.market.idx[m];s.market.tr[m]=i;const seas=(SEAS_F[SEAS_GRP[m]||'con']||(()=>0))((s.week-1)%52);
@@ -539,6 +540,20 @@ export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);con
   tips.push('الصالة: متوسط الفاتورة '+wk.avgCheck+' ج وتكلفة مواد الفرد ~'+Math.round(per)+' ج ('+Math.round(per/wk.avgCheck*100)+'%). النسبة الصحية 25-33%؛ لو أعلى راجع المشتريات أو ارفع الأسعار.');}
  {const L=liquidity(s);if(L.low)tips.unshift('🚨 تحذير سيولة: الكاش ('+fmt(s.cash)+') يكفي '+Math.max(0,L.runway).toFixed(1)+' أسبوع فقط. الحلول: (1) مستخلص عاجل على شغل منفذ، (2) قرض قصير الأجل بفائدة 0.6% أسبوعيًا ورسوم 2%، (3) تقليل العمالة أو تأجيل شراء الخامات. مستحقاتك عند العملاء: '+fmt(L.rc)+'.');}
  return tips;}
+export function managerReport(s){const D=s.dir,M=[],W=[];
+ const add=(id,n,thr,text,tab)=>{if(n>=thr)M.push({id,n,text,tab,sev:n>=thr*2?2:1});};
+ add('low',D.low||0,3,'سعّرت '+(D.low||0)+' عطاء أقل من التكلفة العادلة بأكتر من 10%. ده بيخلّي المنافسين يخفضوا وهامشك يضيع. ارفع سعرك على الأقل لسعر التكلفة العادلة.','offers');
+ add('rush',D.rush||0,3,'اشتريت '+(D.rush||0)+' مرة "فوري +8%" ودفعت علاوة حوالي '+fmt(D.rushPrem||0)+'. اطلب بدري بحد إعادة الطلب بدل الشراء الفوري.','market');
+ add('lateBill',D.lateBill||0,1,'فواتير مورد اتسددت متأخرة '+(D.lateBill||0)+' مرة وبسببها اتوقف البيع بالأجل. سدد الفاتورة قبل ميعادها بأسبوع.','market');
+ add('thin',D.thin||0,4,'الكاش نزل تحت أجور أسبوعين '+(D.thin||0)+' أسبوع. خد مستخلص عاجل أو قلل المصاريف قبل ما توقع عقد جديد.','fin');
+ add('over',D.over||0,3,'المخزن زاد عن طاقته '+(D.over||0)+' أسبوع وده بيكلف مناولة. اشترِ على قد احتياج الأسبوع أو رقّي المخزن.','hq');
+ add('hoard',D.hoard||0,3,'بتخزن خامات بكتر قبل زيادات الأسعار ('+(D.hoard||0)+' مرة). ممكن تعمل أزمة إمداد وتغلّي السوق عليك.','market');
+ add('late',D.late||0,3,'اتأخرت في '+(D.late||0)+' مشروع. السمعة والغرامات بيتأثروا. زوّد الطاقم أو خد شغل أقل.','work');
+ if((D.low||0)===0&&(D.bids||0)>=5)W.push('تسعيرك منضبط: '+(D.bids||0)+' عطاء من غير تسعير تحت التكلفة.');
+ if((D.rush||0)===0&&s.week>=10)W.push('مفيش ولا شراء فوري مكلف — تخطيط التوريد ممتاز.');
+ const S2=M.sort((a,b)=>b.sev-a.sev||b.n-a.n);
+ const sug=priorities(s).slice(0,3).map(p=>({icon:p.icon,text:p.text,tab:p.tab}));
+ return {mistakes:S2,wins:W,suggest:sug,facts:{week:s.week,cash:Math.round(s.cash),weeklyWages:Math.round(wageWeek(s)),decisions:D.decisions||0,bids:D.bids||0}};}
 export function directorNote(s){const d=s.dir;const a=[];if(d.low>2)a.push('بتسعّر تحت التكلفة كتير؛ المنافسين بدأوا يخفضوا عشان يلحقوك.');if(d.hoard>2)a.push('بتخزن خامات؛ السوق ممكن يتحرك لأزمة إمداد.');if(d.late>2)a.push('تأخيرات متكررة بتأثر على سمعتك وعقودك.');if(!a.length)a.push('لسه بيتعلم من قراراتك.');return a;}
 export const stageProgress=(s,p)=>{const t=typeOf(s,p.type);const total=t.stages.reduce((a,x)=>a+x[1],0);let done=0;for(let i=0;i<p.stage;i++)done+=t.stages[i][1];const cur=p.stage<t.stages.length?Math.min(p.acc,t.stages[p.stage][1]):0;return Math.min(1,(done+cur)/total);};
 
