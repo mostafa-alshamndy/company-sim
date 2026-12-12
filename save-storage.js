@@ -31,12 +31,16 @@ export function writePrimary(storage,key,raw,backupKeys=[]){
 // Keep only one automatic recovery copy after a verified primary write. Reuse
 // the freshest valid legacy slot until a new weekly snapshot can be written.
 // Explicit company archives and exported files are not part of this rotation.
-export function refreshRollingBackup(storage,{primaryKey,backupKeys,raw,state,force=false}){
+export function refreshRollingBackup(storage,{primaryKey,backupKeys,raw,state,priorLastSeen=state.lastSeen,force=false}){
  if(storage.getItem(primaryKey)!==raw)return false;
  const valid=[];
  for(const key of backupKeys){
   try{const s=parseStoredSave(storage.getItem(key));if(s&&s.v===state.v&&Number.isFinite(s.week)&&Number.isFinite(s.cash)&&typeof s.name==='string'&&s.sector)valid.push({key,s});}catch(e){}
  }
+ // A persisted current game can be older than an independent recovery copy.
+ // Preserve both slots when either holds a more advanced or different company.
+ if(valid.some(({s})=>s.name!==state.name||s.sector!==state.sector||s.week>state.week||
+  (s.week===state.week&&Number.isFinite(priorLastSeen)&&(s.lastSeen||0)>priorLastSeen)))return false;
  valid.sort((a,b)=>(b.s.lastSeen||0)-(a.s.lastSeen||0)||b.s.week-a.s.week);
  let keep=valid[0];
  const key=keep?.key??backupKeys[0];

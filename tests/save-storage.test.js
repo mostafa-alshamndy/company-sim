@@ -51,3 +51,18 @@ test('unverified primary never drops either backup',()=>{
  assert.equal(refreshRollingBackup(s,{primaryKey:'main',backupKeys:['a','b'],raw,state}),false);
  assert.equal(s.getItem('a'),a);assert.equal(s.getItem('b'),b);
 });
+
+test('migration never overwrites a higher-week legacy backup when primary is valid but older',()=>{
+ const state={...data(51),lastSeen:80},raw=encodeStoredSave(state),newer=JSON.stringify({...data(71),lastSeen:70}),older=JSON.stringify(data(50));
+ const s=storage({main:raw,a:older,b:newer},Infinity);
+ assert.equal(refreshRollingBackup(s,{primaryKey:'main',backupKeys:['a','b'],raw,state,priorLastSeen:40}),false);
+ assert.equal(s.getItem('a'),older);assert.equal(s.getItem('b'),newer);
+});
+test('same-week newer legacy backup and independent company are protected',()=>{
+ const state={...data(71),lastSeen:200},raw=encodeStoredSave(state);
+ for(const value of [{...state,lastSeen:100}, {...state,week:2,name:'شركتي التانية'}]){
+  const other=JSON.stringify(value),s=storage({main:raw,a:other},Infinity);
+  assert.equal(refreshRollingBackup(s,{primaryKey:'main',backupKeys:['a','b'],raw,state,priorLastSeen:50}),false);
+  assert.equal(s.getItem('a'),other);
+ }
+});
