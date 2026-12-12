@@ -4,6 +4,8 @@ import { SECTORS } from './packs.js';
 import PRICES from './prices.json' with {type:'json'};
 import { createScene } from './scene3d.js';
 import * as UP from './updater.js';
+import {encodeStoredSave,parseStoredSave,writePrimary,refreshRollingBackup} from './save-storage.js';
+import {shareGameSave} from './save-export.js';
 import {char_advisor,char_player,char_rich,char_rival,char_corrupt} from './art/art-chars.js';
 const EV_CHAR={price:char_rich,sick:char_advisor,latepay:char_rich,viral:char_advisor,weather:char_advisor,inspect:char_corrupt,poach:char_rival,concrete:char_rich,equip:char_advisor,consult:char_advisor,subcon:char_rival,foodsafe:char_corrupt,supplier:char_rich,hygiene:char_advisor,season:char_rich,delivery:char_advisor,kitchen:char_advisor};
 import {hq_1,hq_2,hq_3,hq_4,hq_5,hq_6} from './art/art-hq.js';
@@ -44,24 +46,23 @@ let upd={phase:'idle',msg:'',info:null};
 const updateBusy=()=>['checking','downloading','verifying','installing'].includes(upd.phase);
 const updateStatus=(ph,d)=>{upd.phase=ph;upd.msg=UP.phaseMsg(ph,d);draw();};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const BK0='companySimBackup0',BK1='companySimBackup1',BKW='companySimBackupWeek';
-const SAVE_WARNING='التقدم الجديد مش محفوظ على الجهاز. نزّل ملف حفظ من الإعدادات قبل ما تقفل اللعبة.';
-let saveFailed=false;
-function save(){if(!S)return false;let raw;const lastSeen=S.lastSeen;S.lastSeen=Date.now();
- try{raw=JSON.stringify(S);localStorage.setItem(KEY,raw);saveFailed=false;}
- catch(e){S.lastSeen=lastSeen;saveFailed=true;displayToast();return false;}
- try{const bw=Number(localStorage.getItem(BKW)||-1);if(S.week!==bw){const slot=Number(localStorage.getItem(BKW+'s')||0);
-  localStorage.setItem(slot?BK1:BK0,raw);localStorage.setItem(BKW,String(S.week));localStorage.setItem(BKW+'s',String(1-slot));}}catch(e){}
- displayToast();return true;}
-function load(){try{return JSON.parse(localStorage.getItem(KEY));}catch(e){return null;}}
-function bkList(){const out=[];for(const[k,tag]of[[BK0,'أ'],[BK1,'ب']]){try{const b=JSON.parse(localStorage.getItem(k));if(b&&typeof b.week==='number'&&b.name)out.push({key:k,tag,week:b.week,name:b.name,ts:b.lastSeen||0});}catch(e){}}return out.sort((a,b)=>b.week-a.week);}
+const BK0='companySimBackup0',BK1='companySimBackup1';
+const SAVE_WARNING='آخر تقدم مش محفوظ. جرّب الحفظ تاني أو اعمل نسخة قبل ما تقفل.';
+let saveFailed=false,saveWarningHidden=false,exportBusy=false;
+function save(forceBackup=false){if(!S)return false;let raw;const lastSeen=S.lastSeen;S.lastSeen=Date.now();
+ try{raw=encodeStoredSave(S);writePrimary(localStorage,KEY,raw,[BK0,BK1]);saveFailed=false;saveWarningHidden=false;}
+ catch(e){S.lastSeen=lastSeen;if(!saveFailed)saveWarningHidden=false;saveFailed=true;renderSaveWarning();return false;}
+ try{refreshRollingBackup(localStorage,{primaryKey:KEY,backupKeys:[BK0,BK1],raw,state:S,force:forceBackup});}catch(e){}
+ renderSaveWarning();return true;}
+function load(){try{return parseStoredSave(localStorage.getItem(KEY));}catch(e){return null;}}
+function bkList(){const out=[];for(const k of [BK0,BK1]){const b=bkRestore(k);if(b)out.push({key:k,week:b.week,name:b.name,ts:b.lastSeen||0});}return out.sort((a,b)=>b.week-a.week);}
 const ARCH='companySimArchive:';
 function archiveList(){const out=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k?.startsWith(ARCH)||!/^companySimArchive:[0-9a-z-]+$/.test(k))continue;const b=bkRestore(k);if(b)out.push({key:k,name:b.name,week:b.week,ts:b.lastSeen||0});}return out.sort((a,b)=>b.ts-a.ts);}
-function keepCompany(){if(!S)return;const raw=localStorage.getItem(KEY)||JSON.stringify(S);if(archiveList().some(x=>localStorage.getItem(x.key)===raw))return;const key=ARCH+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw Error('archive write');}
-function switchCompany(target){try{keepCompany();target.lastSeen=Date.now();const raw=JSON.stringify(target);localStorage.setItem(KEY,raw);}catch(e){toast('مقدرناش نحفظ الشركتين. شركتك الحالية لسه زي ما هي. نزّل نسخة حفظ وحاول تاني.');return false;}
- S=target;clearAssistant();accountPid=null;sel=null;selEl=null;tab='home';drawer=null;bkOffer=null;try{save();}catch(e){}draw();return true;}
+function keepCompany(){if(!S)return;const raw=encodeStoredSave(S);if(archiveList().some(x=>localStorage.getItem(x.key)===raw))return;const key=ARCH+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw Error('archive write');}
+function switchCompany(target){try{keepCompany();target.lastSeen=Date.now();const raw=encodeStoredSave(target);writePrimary(localStorage,KEY,raw,[BK0,BK1]);}catch(e){toast('مقدرناش نحفظ الشركتين. شركتك الحالية لسه زي ما هي. نزّل نسخة حفظ وحاول تاني.');return false;}
+ S=target;clearAssistant();accountPid=null;sel=null;selEl=null;tab='home';drawer=null;bkOffer=null;try{save(true);}catch(e){}draw();return true;}
 const rememberName=()=>{const e=$('#cname');if(e)wiz.name=e.value;};
-function bkRestore(k){try{const b=JSON.parse(localStorage.getItem(k));if(!b||typeof b.week!=='number'||typeof b.cash!=='number'||typeof b.name!=='string'||!b.sector||!SECTORS[b.sector])return null;return b;}catch(e){return null;}}
+function bkRestore(k){try{const b=parseStoredSave(localStorage.getItem(k));if(!b||typeof b.week!=='number'||typeof b.cash!=='number'||typeof b.name!=='string'||!b.sector||!SECTORS[b.sector])return null;return b;}catch(e){return null;}}
 window.__sim={get S(){return S;},E,go:t=>actions.tab(t),act:a=>actions[a.k](...(a.a||[])),draw,save};
 const actions={
  setSector(id){rememberName();wiz.sector=id;wiz.staff=null;draw();},setCap(i){rememberName();wiz.cap=i;draw();},
@@ -234,10 +235,16 @@ const actions={
  tutok(){S.tut=1;save();draw();},
  restart(){wiz=emptyWiz();if(S){drawer='new';draw();}else draw();},
  archive(k){if(!k.startsWith(ARCH))return;const b=bkRestore(k);if(!b)return toast('الشركة المحفوظة مش متاحة');if(confirm('تفتح شركة '+b.name+'؟ شركتك الحالية هتتحفظ في الشركات المحفوظة.'))switchCompany(b);},
- exportSave(){if(!S)return toast('لا يوجد تقدم محفوظ');save();
-  try{const blob=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download='company-sim-save-week-'+S.week+'.json';document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('اتنزّل ملف الحفظ — بيضم علامة الإمضا والمستندات الموقّعة واللوجو. خليه في مكان آمن ومتشاركوش غير وإنت واثق');}catch(e){toast('تعذر تنزيل الملف');}},
+ retrySave(){const ok=save();draw();toast(ok?'تم حفظ تقدمك على الجهاز.':'الحفظ لسه مش متاح. اعمل نسخة قبل ما تقفل.');},
+ dismissSaveWarning(){saveWarningHidden=true;renderSaveWarning();},
+ async exportSave(){if(!S||exportBusy)return;exportBusy=true;
+  try{save();const raw=JSON.stringify(S),week=S.week;
+   if(UP.isNativeApp()){await shareGameSave(raw,week);return;}
+   const blob=new Blob([raw],{type:'application/json'});const a=document.createElement('a');
+   a.href=URL.createObjectURL(blob);a.download='company-sim-save-week-'+week+'.json';document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('اتطلب تنزيل ملف الحفظ. راجع تنزيلات المتصفح.');
+  }catch(e){if(!/share canceled/i.test(String(e?.message||e)))toast('مقدرناش نجهّز أو نشارك ملف الحفظ. لو المساحة قليلة فضّي مكان بعيد عن ملفات اللعبة وجرّب تاني.');}
+  finally{exportBusy=false;}},
  hqUp(id){const e=E.startUpgrade(S,id);toast(e||('تم: '+E.HQ_B[id].name+' في الطريق لمستوى '+((E.hqLvl(S,id)||0)+1)));save();draw();},
  hqSpeed(){const e=E.speedUpgrade(S);toast(e||'تم التسريع، الترقية بتخلص الأسبوع ده');save();draw();},
  async importSave(){const inp=$('#impfile');const f=inp&&inp.files&&inp.files[0];if(!f)return;
@@ -250,6 +257,7 @@ const actions={
   try{upd.info=await UP.checkForUpdate(updateStatus);}
   catch(e){upd.phase='error';upd.msg='تعذر الفحص: '+((e&&e.message)||e);}draw();},
  async updGo(){if(!upd.info||updateBusy())return;
+  if(!save()&&!window.confirm('آخر تقدم مش محفوظ على الجهاز. تثبيت التحديث دلوقتي ممكن يضيعه. كمّل بس لو عملت نسخة من تقدمك. تثبّت؟'))return;
   try{upd.info=await UP.checkForUpdate(updateStatus);if(upd.info)await UP.downloadAndInstall(upd.info,updateStatus);}
   catch(e){upd.phase='error';upd.msg='فشل التحديث: '+((e&&e.message)||e);}draw();}
 };
@@ -281,8 +289,11 @@ window.A=(k,...a)=>actions[k](...a);
 function buildStamp(){const sha=String(E.BUILD_SHA||'dev');if(sha==='dev')return 'نسخة تطوير (dev)';
  let tm='';try{const d=new Date(E.BUILD_TIME||'');if(!isNaN(d)){const p=n=>String(n).padStart(2,'0');tm=d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}}catch(e){}
  return 'النسخة '+sha.slice(0,7)+(tm?' · '+tm:'');}
+function renderSaveWarning(){const banner=$('#save-warning'), status=$('#save-retry');
+ if(banner)banner.hidden=!saveFailed||saveWarningHidden;if(status)status.hidden=!saveFailed;}
+function saveWarning(){return `<aside class=save-warning id=save-warning aria-label="تنبيه الحفظ" hidden><p role=status>${SAVE_WARNING}</p><button onclick="A('tab','save')">الحفظ والإعدادات</button><button onclick="A('dismissSaveWarning')" aria-label="إخفاء تنبيه الحفظ">إخفاء</button></aside>`;}
 function displayToast(){const global=$('#toast'),local=$('#dialog-status');
- const text=[toast.text||((drawer==='event'&&eventError===S?.event)?'آخر محاولة ما اتنفّذتش. جرّب تاني أو تخطّى الحدث.':null),saveFailed?SAVE_WARNING:null].filter(Boolean).join(' · ');
+ const text=toast.text||((drawer==='event'&&eventError===S?.event)?'آخر محاولة ما اتنفّذتش. جرّب تاني أو تخطّى الحدث.':'');
  global.classList.toggle('on',!!text&&!local);if(local)local.textContent=text;global.textContent=text;
  global.style.pointerEvents=toast.act?'auto':'none';global.style.cursor=toast.act?'pointer':'';global.onclick=toast.act||null;}
 function toast(t,act){toast.text=t;toast.act=act||null;displayToast();clearTimeout(toast.h);toast.h=setTimeout(()=>{toast.text='';toast.act=null;displayToast();},act?6000:2600);}
@@ -320,8 +331,9 @@ function savePanel(){return `
  ${fold('groq','سيناريوهات الذكاء الاصطناعي (اختياري)',groqCard())}
  ${UP.isNativeApp()?`<div class=card><h3>🔄 تحديث التطبيق</h3><small class=mut>المثبت عندك دلوقتي: ${buildStamp()}</small><p class="${upd.phase==='error'?'neg':'mut'}">${esc(upd.msg||'التحديث بينقلك لآخر نسخة متاحة مباشرة، من غير تنزيل النسخ اللي فاتتك. تقدمك محفوظ.')}</p>${upd.phase==='available'?'<button class=big onclick="A(\'updGo\')">⬇️ حمّل وثبّت النسخة الجديدة</button>':`<button onclick="A('upd')" ${updateBusy()?'disabled':''}>🔍 فحص التحديثات</button>`}</div>`:''}
  <div class=card><h3>الشركات المحفوظة</h3>${archiveList().map(b=>`<div class=line><span><b>${esc(b.name)}</b><br><small>الأسبوع ${b.week}</small></span><button onclick="A('archive','${b.key}')">افتح</button></div>`).join('')||'<p class=mut>لما تبدأ شركة تانية، الشركة الحالية بتتحفظ هنا.</p>'}</div>
- <div class=card><h3>💾 حفظ واسترجاع التقدم</h3><p class=mut>نزّل نسخة من تقدمك كملف على موبايلك، واسترجعه في أي وقت أو على جهاز تاني. الملف بيضم علامة الإمضا التخيّلية والمستندات الموقّعة واللوجو.</p><div class=row><button onclick="A('exportSave')">⬇️ تنزيل ملف الحفظ</button><button onclick="document.getElementById('impfile').click()">⬆️ استرجاع من ملف</button></div><input type=file id=impfile accept="application/json,.json" style="display:none" onchange="A('importSave')">
- <h4>النسخ الاحتياطي التلقائي</h4><p class=mut>اللعبة بتحتفظ لوحدها بآخر نسختين احتياطيتين على جهازك كل أسبوع لعب — لو حصلت مشكلة في الحفظ الأساسي ترجع من هنا.</p>${bkList().map(b=>`<div class=line><span>نسخة ${b.tag}: ${esc(b.name)} <small>الأسبوع ${b.week}</small></span><button onclick="A('restoreBk','${b.key}')">استرجاع</button></div>`).join('')||'<p class=mut>لسه مفيش نسخ — هتتعمل تلقائيًا مع أول أسبوع جديد.</p>'}</div>
+ <aside class="card save-warning" id=save-retry ${saveFailed?'':'hidden'}><p role=status>${SAVE_WARNING}</p><button onclick="A('retrySave')">جرّب الحفظ تاني</button></aside>
+ <div class=card><h3>💾 حفظ واسترجاع التقدم</h3><p class=mut>نزّل نسخة من تقدمك كملف على موبايلك، واسترجعه في أي وقت أو على جهاز تاني. الملف بيضم علامة الإمضا التخيّلية والمستندات الموقّعة واللوجو.</p><div class=row><button onclick="A('exportSave')">${UP.isNativeApp()?'مشاركة ملف الحفظ':'⬇️ تنزيل ملف الحفظ'}</button><button onclick="document.getElementById('impfile').click()">⬆️ استرجاع من ملف</button></div><input type=file id=impfile accept="application/json,.json" style="display:none" onchange="A('importSave')">
+ <h4>النسخ الاحتياطي التلقائي</h4><p class=mut>اللعبة بتحدّث الحفظ تلقائيًا، وبتحتفظ بنسخة استرجاع واحدة بعد ما تتأكد إن الحفظ نجح. لو الحفظ فشل، النسخ الموجودة بتفضل زي ما هي.</p>${bkList().map(b=>`<div class=line><span>${esc(b.name)} <small>الأسبوع ${b.week}</small></span><button onclick="A('restoreBk','${b.key}')">استرجاع</button></div>`).join('')||'<p class=mut>لسه مفيش نسخ — هتتعمل تلقائيًا مع أول أسبوع جديد.</p>'}</div>
  <p class=mut style="text-align:center;font-size:12px;margin:10px 0 0">${buildStamp()}</p>`;}
 function govChip(g,price){const G=E.GOVS[g||'giza'];if(!G)return '';const lg=E.logWeekFor({gov:g,price:price||0});return `📍 ${G.name}${G.tier?` · نقل ~${fmt(lg)}/أسبوع · تجهيز ${Math.round(G.mob*100)}% مرة واحدة · ميزانية +${Math.round((G.bud-1)*100)}%`:' · بدون نقل إضافي'}`;}
 function mapCard(){if(S.sector!=='contracting')return '';const og={},pg={};for(const o of S.offers){const g=o.gov||'giza';og[g]=(og[g]||0)+1;}for(const p of S.projects){const g=p.gov||'giza';pg[g]=(pg[g]||0)+1;}
@@ -840,7 +852,7 @@ const WS_STYLE=`<style>
 .area-nav{position:fixed;z-index:7;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:5px 5px calc(5px + env(safe-area-inset-bottom));background:#0c1828;border-top:1px solid #46607b}
 .area-nav button{min-width:0;min-height:52px;padding:3px 1px;display:grid;place-content:center;justify-items:center;gap:3px;background:#192b42;border:1px solid #304962;border-radius:10px;font-size:12px;color:#dce8f6;white-space:nowrap}.area-nav button.on,.area-tabs button.on{background:#f7c366;border-color:#ffd991;color:#172434;font-weight:800}.area-nav svg{width:19px;height:19px}.area-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px}.area-tabs button{background:#243a55;font-size:13px;padding:6px}.area-heading{display:flex;justify-content:space-between;align-items:center;gap:6px}.area-heading h2{font-size:18px;margin:0}.area-heading small{font-size:12px}.area-content{display:flow-root;min-width:0}.play{padding-bottom:calc(55px + env(safe-area-inset-bottom))}.play #toast{bottom:70px}.play-tools{display:flex;gap:5px;flex-wrap:wrap}.play-tools button{font-size:12px;background:#1a2a3e;padding:6px 10px}
 body:has(.area-nav) #toast{bottom:calc(68px + env(safe-area-inset-bottom));}
-.play-dialog{background:#142338;color:#eaf1fa;width:min(calc(100% - 16px),540px);max-height:72dvh;padding:0;border:1px solid #48627f;border-radius:18px 18px 10px 10px;margin:auto auto max(8px,env(safe-area-inset-bottom));box-shadow:0 -16px 50px #040b19a0;overflow:hidden}.play-dialog::backdrop{background:#06112287}.play-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#20354e}.play-dialog header h2{font-size:18px;margin:0}.play-dialog header button{font-size:13px}.play-body{overflow:auto;overscroll-behavior:contain;max-height:calc(72dvh - 58px);padding:2px 8px 10px}#dialog-status:not(:empty){background:#f7c366;color:#132032;border-radius:9px;padding:8px;margin-top:6px}.play-body .card{background:#1e2e44}.play :focus-visible,.play-dialog :focus-visible{outline:2px solid #f7c366;outline-offset:1px}
+.save-warning{border:1px solid #e9b45a;border-radius:9px;padding:8px;margin:8px 0;background:#48331d;color:#fff0d0}.save-warning p{margin:0 0 6px;font-size:14px}.save-warning button{margin-inline-end:4px}.save-warning[hidden]{display:none}.play-dialog{background:#142338;color:#eaf1fa;width:min(calc(100% - 16px),540px);max-height:72dvh;padding:0;border:1px solid #48627f;border-radius:18px 18px 10px 10px;margin:auto auto max(8px,env(safe-area-inset-bottom));box-shadow:0 -16px 50px #040b19a0;overflow:hidden}.play-dialog::backdrop{background:#06112287}.play-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#20354e}.play-dialog header h2{font-size:18px;margin:0}.play-dialog header button{font-size:13px}.play-body{overflow:auto;overscroll-behavior:contain;max-height:calc(72dvh - 58px);padding:2px 8px 10px}#dialog-status:not(:empty){background:#f7c366;color:#132032;border-radius:9px;padding:8px;margin-top:6px}.play-body .card{background:#1e2e44}.play :focus-visible,.play-dialog :focus-visible{outline:2px solid #f7c366;outline-offset:1px}
 
 .market-row,#market-review{--mat:#90c8ff;color:#edf4ff;background:#25354a;background:color-mix(in srgb,var(--mat) 16%,#172438);border:1px solid var(--mat);border-inline-start-width:5px;border-radius:13px;padding:10px;min-width:0}
 .market-row{margin:9px 0 0;display:grid;gap:5px}.market-head,.market-meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}.market-head h4{display:flex;align-items:center;gap:6px;margin:0;color:var(--mat);font-size:17px}.market-head img{width:28px;height:28px;border-radius:7px}.market-head div{font-size:14px;font-weight:700}.market-row small{color:#d5e1ef}.market-meta{font-size:12px}.market-notes,.market-low{font-size:12px}.market-notes a{color:var(--mat)!important}.market-low{color:#ffe4a0!important}
@@ -884,7 +896,7 @@ function playScreen(){const p=S.projects.find(x=>x.id===sel)||S.projects[0], res
  const areaTitle=(k)=>rest&&k==='work'?'المطعم':PANEL_TITLES[k];
  const menu=`<nav class=area-nav aria-label="أقسام اللعبة">${AREAS.map(([id,title,short,ic])=>`<button type=button data-area="${id}" class="${id===group[0]?'on':''}" ${id===group[0]?'aria-current="page"':''} onclick="A('tab','${id}')" aria-label="${title}">${icon(ic)}${short}</button>`).join('')}</nav>`;
  const sub=`<div class=area-heading><h2>${group[1]}</h2>${S.event&&tab!=='home'?`<button class=chip onclick="A('tab','event')">قرار مطلوب</button>`:''}</div><nav class=area-tabs aria-label="أقسام ${group[1]}">${group[4].map(k=>`<button type=button data-view="${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''} onclick="A('tab','${k}')">${areaTitle(k)}</button>`).join('')}</nav>`;
- return WS_STYLE+`<main class=play><header class=play-head><div class=play-brand><b>${esc(S.name)}</b><small>${esc(SECTORS[S.sector].levelNames[E.level(S)])}</small></div><div><button class=new-company aria-haspopup="dialog" onclick="A('restart')">+ بدء شركة جديدة</button><button onclick="A('tab','save')" aria-label="الحفظ والإعدادات" aria-haspopup="dialog">${icon('save')}</button></div></header>
+ return WS_STYLE+`<main class=play>${saveWarning()}<header class=play-head><div class=play-brand><b>${esc(S.name)}</b><small>${esc(SECTORS[S.sector].levelNames[E.level(S)])}</small></div><div><button class=new-company aria-haspopup="dialog" onclick="A('restart')">+ بدء شركة جديدة</button><button onclick="A('tab','save')" aria-label="الحفظ والإعدادات" aria-haspopup="dialog">${icon('save')}</button></div></header>
  <section class=play-stats aria-label="حالة الشركة"><div><small>الكاش (ج.م)</small><b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b></div><div><small>مصروف أسبوعي</small><b>${fmt(E.wageWeek(S))}</b></div><div><small>السمعة</small><b>${Math.round(S.rep)}</b></div></section>
  ${sub}${tab==='home'?`<div class=assist-entry><button class=chip aria-haspopup="dialog" onclick="A('tab','assistant')">${icon('log')} مساعد الموقع</button></div>`+decisionStrip():''}<section class=play-scene ${['home','work'].includes(tab)?'':'hidden'} aria-label="${esc(sceneTitle)}"><canvas id=cv aria-label="المجسم التفاعلي"></canvas><div class=scene-fallback hidden>المجسم مش متاح على الجهاز ده. باقي التحكم شغال من الأزرار.</div><div class=play-caption><b>${sceneTitle}</b><small>${sceneNote}</small></div><div class=play-hint>المس المجسم للتحكم</div><div class=play-progress><i style="width:${pct}%"></i></div></section>
  ${tab==='home'?`<section class=weekly aria-label="قرارات الأسبوع"><header><b>الأسبوع ${S.week}</b><small>${S.event?'في قرار لازم تاخده الأول':S.away?'ملخص الغياب متاح':p?'تابع الشغل والكاش':'اختار خطوتك الجاية'}</small></header>${materialOverview(materialPlan)}<div class=weekly-actions><button class=advance onclick="A('next')" ${S.event?'disabled':''}>قدّم أسبوع ←</button><button onclick="${weeklyAction}">${action[1]}</button></div></section>
@@ -898,7 +910,7 @@ function drawInner(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig
  if(S.over){const bo=bkList().find(b=>b.week<S.week);if(scene){scene.stop();scene=null;}root.innerHTML=WS_STYLE+top()+(bo?`<div class=card><h3>🛟 فرصة تانية</h3><p>عندك نسخة احتياطية تلقائية من الأسبوع ${bo.week} — ارجع لها وجرّب قرارات مختلفة.</p><button class=big onclick="A('restoreBk','${bo.key}')">استرجاع نسخة الأسبوع ${bo.week}</button></div>`:'')+`<div class="card ev"><h2>${S.over==='insolvent'?'💥 إعسار كامل':'💥 إفلاس'}</h2><p>${S.over==='insolvent'?'المديونية تجاوزت 4 أضعاف رأس المال ومفيش شغل ولا مستحقات تغطيها — دي الحالة الوحيدة اللي بتقفل الشركة.':'الكاش خلص ومقدرتش تسدد الالتزامات بعد '+(S.week-1)+' أسبوع.'}</p><button class=big onclick="A('restart')">ابدأ شركة جديدة</button><button class=big onclick="A('tab','save')">الحفظ والإعدادات</button></div>`+popup();showPopup(root);displayToast();return;}
  const opened=new Set([...root.querySelectorAll('details[open][data-fold]')].map(x=>x.dataset.fold));
  const oldCanvas=scene?.cv;const oldPanel=root.querySelector('.play-body');const oldPanelKey=root.querySelector('.play-dialog')?.dataset.panel;const oldFocus=document.activeElement?.closest('button')?.getAttribute('onclick');const oldScroll=oldPanel?.scrollTop||0;
- root.innerHTML=playScreen()+popup();
+ root.innerHTML=playScreen()+popup();renderSaveWarning();
  if(oldCanvas&&$('#cv'))$('#cv').replaceWith(oldCanvas);
  showPopup(root);displayToast();
  if(goTop){goTop=false;window.scrollTo(0,0);}
