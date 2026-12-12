@@ -58,6 +58,8 @@ const actions={
  // decision cards: cost-first confirmation, then the engine action. Cards persist until their condition clears.
  cardAsk(k){const c=E.decisionCards(S).find(x=>x.k===k);if(!c||!c.act)return;
   if(c.act.kind==='goEmerg'){emergPreview=true;actions.tab('fin');return;}
+  // Supply approvals go straight to a purchase order: one explicit sign-and-approve, no inline confirm.
+  if(c.act.kind==='buy'||c.act.kind==='buyNow'){openCardPo(c);return;}
   cardConfirm=k;draw();},
  cardGo(k){const c=E.decisionCards(S).find(x=>x.k===k);cardConfirm=null;if(!c||!c.act)return;
   const a=c.act;let e=null,done='تم';
@@ -101,13 +103,14 @@ const actions={
  buyShortGo(pid){shortConfirm=null;const p=S.projects.find(x=>x.id===pid);if(!p)return;const r=E.buyWeeklyShort(S,p);
   toast(r.error||(r.count?'اشتريت نواقص الأسبوع بـ'+fmt(r.price):'المخزون والتوريدات المستحقة كفاية الأسبوع ده'));save();draw();},
  buyShortCancel(){shortConfirm=null;draw();},
- async docGo(){const v=docView;if(!v)return;const pad=$('#sigpad');
-  if(pad){if(!pad._drawn)return toast('امضِ الأول فوق مربع التوقيع');
+ async docGo(){const v=docView;if(!v||v._go)return;v._go=1;const ab0=$('#doc-approve');if(ab0)ab0.disabled=true;const pad=$('#sigpad');
+  if(pad){if(!pad._drawn){v._go=0;if(ab0)ab0.disabled=false;docErr('امضِ الأول فوق مربع التوقيع');return;}
    const fresh=pad.toDataURL('image/png');
-   if(S.refSign){const sc=await sigScore(fresh,S.refSign);if(sc<0.5){pad._drawn=0;pad.getContext('2d').clearRect(0,0,pad.width,pad.height);const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}return toast('العلامة مش قريبة من علامة الإمضا المرجعية — جرّب تاني');}v.doc.sign=fresh;}
-   else{const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}return toast('عيّن علامة الإمضا الأول: الشركة ← أرشيف الشركة ← «ارسم علامة الإمضا»');}}
+   if(S.refSign){const sc=await sigScore(fresh,S.refSign);if(sc<SIG_MIN){v._go=0;pad._drawn=0;pad.getContext('2d').clearRect(0,0,pad.width,pad.height);const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}docErr('العلامة مش شبه علامة الإمضا المحفوظة — ارسم نفس الشكل تاني (الحجم والمكان على المربع مش محسوبين)');return;}v.doc.sign=fresh;}
+   else{v._go=0;const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}docErr('عيّن علامة الإمضا الأول من زر «ارسم علامة الإمضا» تحت');return;}}
   if(v.exec){const {m,mode,q}=v.exec;const e=(mode==='rush'?E.buyNow:mode==='later'?E.buyDeferred:mode==='expdef'?E.buyExpeditedDeferred:mode==='exp'?E.buyExpedited:E.buy)(S,m,q);
-   if(e){toast(e);return;}
+   if(e){v._go=0;if(ab0)ab0.disabled=false;docErr(e);return;}
+   if(mode==='rush')(S.orders||[]).forEach(o=>{if(o.mat===m&&o.late)o.covered=1;});
    (S.docs=S.docs||[]).unshift(v.doc);}
   docView=null;const dlg=$('#doc-view');dlg&&dlg.close();save();draw();
   toast(v.exec?'اتوقّع أمر الشراء واتنفّذ':'اتوقّع المستند واتحفظ في الأرشيف');},
@@ -123,12 +126,12 @@ const actions={
   const doc={id:'dp'+Date.now(),kind:'po',serial:docSeq('po'),week:S.week,mat:m,qty:q,mode,price,unit,sub,fee:price-sub,arrive,notes,officer:true,officerName:emp&&emp.name,sign:null};
   openDoc(doc,{m,mode,q});},
  poSkip(key){(S.poPrepOff=S.poPrepOff||[]).push(key);save();draw();toast('اتأجّل — هيظهر تاني لو الموقف اتغيّر');},
- padClear(which){const sel=which==='doc'?'#doc-view #sigpad':which==='ref'?'#refsigpad':'#wizsig';const pad=$(sel);if(!pad)return;pad.getContext('2d').clearRect(0,0,pad.width,pad.height);pad._drawn=0;
+ padClear(which){const sel=which==='doc'?'#doc-view #sigpad':which==='ref'?'#refsigpad':'#wizsig';const pad=$(sel);if(!pad)return;pad.getContext('2d').clearRect(0,0,pad.width,pad.height);pad._drawn=0;docErr('');
   if(which==='wiz')wiz.refSign=null;
   if(which==='doc'){const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}}
   toast('اتمسحت — ارسم من جديد');},
  refSign(){let dlg=$('#sign-ref');if(!dlg){dlg=document.createElement('dialog');dlg.id='sign-ref';document.body.appendChild(dlg);}
-  dlg.innerHTML=`<div class="market-kicker">علامة الإمضا التخيّلية</div><h2>اخترع علامة إمضا للعبة</h2><p class=mut>ارسم علامة تخيّلية خاصة باللعبة — <b>مش توقيعك الحقيقي</b>. اللعبة هتقارن اللي بترسمه على كل مستند بالعلامة دي، ولو مش قريبة كفاية هتجرّب تاني. اللعبة ما بتمضيش مكانك أبدًا، والعلامة ملهاش أي قيمة قانونية.</p><canvas id=refsigpad width=320 height=110></canvas><div style="text-align:center;margin:6px 0 2px"><button class=back style="padding:4px 12px;font-size:12px;min-height:34px" onclick="A('padClear','ref')">امسح وارسم من جديد</button></div><div class="market-review-actions"><button onclick="A('refSignCancel')">رجوع</button><button class="market-main" onclick="A('refSignSave')">احفظ العلامة</button></div>`;
+  dlg.innerHTML=`<div class="market-kicker">علامة الإمضا التخيّلية</div><h2>اخترع علامة إمضا للعبة</h2><p class=mut>ارسم علامة تخيّلية خاصة باللعبة — <b>مش توقيعك الحقيقي</b>. اللعبة هتقارن اللي بترسمه على كل مستند بالعلامة دي، ولو مش شبهها هتجرّب تاني. الحجم والمكان على المربع مش محسوبين — المهم نفس شكل العلامة. اللعبة ما بتمضيش مكانك أبدًا، والعلامة ملهاش أي قيمة قانونية.</p><canvas id=refsigpad width=320 height=110></canvas><div style="text-align:center;margin:6px 0 2px"><button class=back style="padding:4px 12px;font-size:12px;min-height:34px" onclick="A('padClear','ref')">امسح وارسم من جديد</button></div><div class="market-review-actions"><button onclick="A('refSignCancel')">رجوع</button><button class="market-main" onclick="A('refSignSave')">احفظ العلامة</button></div>`;
   dlg.showModal();bindPad('#refsigpad');},
  refSignSave(){const pad=$('#refsigpad'),dlg=$('#sign-ref');if(!pad||!pad._drawn)return toast('ارسم العلامة الأول');S.refSign=pad.toDataURL('image/png');dlg&&dlg.close();save();draw();if(docView)openDoc(docView.doc,docView.exec);toast('اتحفظت علامة الإمضا — كمّل المستند');},
  refSignCancel(){const dlg=$('#sign-ref');dlg&&dlg.close();draw();},
@@ -363,6 +366,19 @@ function confirmMarketOrder(){
  const doc={id:'dp'+Date.now(),kind:'po',serial:docSeq('po'),week:S.week,mat:m,qty:q,mode,price,unit,sub,fee:price-sub,arrive,notes,sign:null};
  openDoc(doc,{m,mode,q});
 }
+// A leadership (dashboard) supply card becomes a purchase order to sign: the card button opens the
+// PO directly, and «اعتمد» in the document is the single approval that executes it once.
+function openCardPo(c){
+ const a=c.act,m=a.mat,q=a.qty,mode=a.kind==='buyNow'?'rush':'regular';
+ const lead=E.MAT_LEAD[m]||0;
+ const disc=E.buyDisc(S,m),unit=Math.round(E.itemPrice(S,m)*(1-disc)),sub=unit*q;
+ const price=Math.round(E.itemPrice(S,m)*q*(1-disc)*(mode==='rush'?1.05:1));
+ const arrive=mode==='rush'||!lead?S.week:S.week+lead;
+ const sp=E.storagePreview(S,m,q,arrive);
+ const notes=`سبب الطلب — تنبيه لوحة القيادة: ${c.line}. التسليم${mode==='rush'?' فوري':' المتفق عليه أسبوع '+arrive}. `+(sp?sp.fee?`المخزن عند الاستلام المتوقع ${sp.load}/${sp.cap} — مناولة مقدّرة ~${fmt(sp.fee)} ج.م/أسبوع (بتتحسب وقتها، مش ضمن الإجمالي).`:`المخزن عند الاستلام المتوقع ${sp.load}/${sp.cap} — بدون مناولة.`:'بدون تخزين.')+` سعر الوحدة وفق السعر المنشور ${PRICES.asOf}.`;
+ const doc={id:'dp'+Date.now(),kind:'po',serial:docSeq('po'),week:S.week,mat:m,qty:q,mode,price,unit,sub,fee:price-sub,arrive,notes,sign:null};
+ openDoc(doc,{m,mode,q});
+}
 function marketReviewDialog(){return `<dialog id="market-review" aria-labelledby="market-review-label"><div class="market-kicker">راجع طلبك</div><h2 id="market-review-label"></h2><div class="market-summary" data-summary></div><form method="dialog" class="market-review-actions"><button autofocus value="cancel">رجوع</button><button class="market-main" type=button onclick="A('marketConfirm')">تأكيد الطلب</button></form></dialog>`;}
 // ===== أرشيف الشركة: مستندات موقّعة باليد (معاينة) =====
 function docSeq(k){S.docSeq=(S.docSeq||0)+1;return (k==='po'?'أش-':'مـ-')+S.week+'-'+S.docSeq;}
@@ -372,12 +388,15 @@ const chkBox=on=>`<span class=chk>${on?'✓':''}</span>`;
 function paperHtml(d,forSign){const isPO=d.kind==='po',lead=isPO?(E.MAT_LEAD[d.mat]||0):0;
  const sub=d.sub!=null?d.sub:d.price,fee=d.fee!=null?d.fee:0,unit=d.unit!=null?d.unit:(d.qty?Math.round(sub/d.qty):sub);
  const feeLabel=d.mode==='later'?'مصاريف الدفع الآجل (+5%)':d.mode==='expdef'?'مصاريف التوريد العاجل والدفع الآجل (+3% +5%)':d.mode==='exp'?'مصاريف التوريد العاجل (+3%)':d.mode==='rush'?'مصاريف التوريد الفوري (+5%)':'';
- const sig=d.sign?`<img src="${d.sign}" class=paper-signimg alt="التوقيع"><small>وقّعها المدير العام بإيده · أسبوع ${d.week}</small>`:forSign?(S.refSign?'<canvas id="sigpad" width="300" height="92"></canvas><div style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:2px"><small style="color:#8a99ad">امضِ بإصبعك فوق المربع</small><button class=back style="padding:3px 10px;font-size:11.5px;min-height:30px" onclick="A(\'padClear\',\'doc\')">امسح وارسم من جديد</button></div>':'<small class=neg>عيّن علامة الإمضا التخيّلية الأول — اللعبة هتقارن بيها على كل مستند.</small><br><button onclick="A(\'refSign\')" style="margin-top:6px">ارسم علامة الإمضا</button>'):'<small class=neg>غير موقّع بعد</small>';
+ const sig=d.sign?`<img src="${d.sign}" class=paper-signimg alt="التوقيع"><small>وقّعها المدير العام بإيده · أسبوع ${d.week}</small>`:forSign?(S.refSign?'<canvas id="sigpad" width="300" height="92"></canvas><div style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:2px"><small style="color:#8a99ad">ارسم نفس علامتك فوق المربع — الحجم والمكان مش محسوبين</small><button class=back style="padding:3px 10px;font-size:11.5px;min-height:30px" onclick="A(\'padClear\',\'doc\')">امسح وارسم من جديد</button></div>':'<small class=neg>عيّن علامة الإمضا التخيّلية الأول — اللعبة هتقارن بيها على كل مستند.</small><br><button onclick="A(\'refSign\')" style="margin-top:6px">ارسم علامة الإمضا</button>'):'<small class=neg>غير موقّع بعد</small>';
  const logoImg=(S.emblem||S.logo)?`<img src="${S.emblem||S.logo}" alt="">`:'';
  let body='';
  if(isPO){const it=PRICES.items[d.mat];
-  const del=[`<div>${chkBox(!d.mode||d.mode==='regular'||d.mode==='later')} عادي${lead?' — يوصل أسبوع '+(d.week+lead):' — توريد فوري'}</div>`];
-  if(lead>=2)del.push(`<div>${chkBox(d.mode==='exp'||d.mode==='expdef')} عاجل (+3%) — يوصل أسبوع ${d.week+Math.ceil(lead/2)}</div>`);
+  // The selected delivery term must show the order's actual arrival week (d.arrive), the same
+  // value the execution creates; unchecked alternatives keep their nominal weeks.
+  const regOn=!d.mode||d.mode==='regular'||d.mode==='later',expOn=d.mode==='exp'||d.mode==='expdef';
+  const del=[`<div>${chkBox(regOn)} عادي${lead?' — يوصل أسبوع '+(regOn?d.arrive:d.week+lead):' — توريد فوري'}</div>`];
+  if(lead>=2)del.push(`<div>${chkBox(expOn)} عاجل (+3%) — يوصل أسبوع ${expOn?d.arrive:d.week+Math.ceil(lead/2)}</div>`);
   if(lead)del.push(`<div>${chkBox(d.mode==='rush')} فوري (+5%) — تسليم فوري</div>`);
   body=`<div class=paper-supp>إلى السادة / <b>مورد مواد البناء المعتمد</b> — برجاء توريد الأصناف التالية طبقًا للشروط أدناه</div>
   <table class=paper-tbl><tr><th>م</th><th>البيان</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr>
@@ -395,21 +414,43 @@ function paperHtml(d,forSign){const isPO=d.kind==='po',lead=isPO?(E.MAT_LEAD[d.m
  <div class=paper-sig><div class=officer>إعداد: ${d.officer?'مسؤول المشتريات':isPO?'إدارة المشتريات':'الإدارة المالية'}<br><span>${d.officer?(d.officerName||'مسؤول المشتريات')+' — على تقرير مهندس الموقع':isPO?'مسؤول المشتريات':'مسؤول الحسابات'}</span></div><div class=who>اعتماد المدير العام — التوقيع<br>${sig}</div></div>
  <small class=paper-foot>${esc(S.name)} — مستند داخلي في لعبة Contractor Empire: Egypt · اعتماد تخيّلي جوّه اللعبة، ليس مستندًا قانونيًا</small></div>`;}
 function syncClaimDocs(){const docs=S.docs=S.docs||[];for(const p of [...S.projects,...(S.done||[])])for(const c of (p.claims||[])){if(c.paid&&!c.docId){let pn='مشروع';try{pn=E.typeOf(S,p.type).name;}catch(e){}const d={id:'dc'+docs.length+'-'+(c.paidWeek||S.week),kind:'claim',serial:docSeq('claim'),week:c.paidWeek||S.week,project:pn,client:p.client||'',item:c.name,amt:c.amt,paidWeek:c.paidWeek,sign:null};docs.unshift(d);c.docId=d.id;}}}
+// Game-mark comparison for the fictional signature (this is not identity verification): each
+// drawing is cropped to its own ink and re-fitted into the grid centered, keeping its proportions,
+// so the same mark redrawn bigger, smaller or in another corner of the pad still matches, while a
+// clearly different shape does not. Size and placement on the pad are never penalized.
+const SIG_MIN=0.6;
 function sigScore(a,b){return Promise.all([a,b].map(src=>new Promise(res=>{const img=new Image();img.onload=()=>res(img);img.onerror=()=>res(null);img.src=src;}))).then(([ia,ib])=>{
  if(!ia||!ib)return 0;const W=96,H=36;
- const ink=img=>{const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(img,0,0,W,H);const d=x.getImageData(0,0,W,H).data;const m=new Uint8Array(W*H);for(let i=0;i<W*H;i++)m[i]=(d[i*4]+d[i*4+1]+d[i*4+2])<600?1:0;return m;};
- const dil=m=>{const o=new Uint8Array(m);for(let y=1;y<H-1;y++)for(let xx=1;xx<W-1;xx++)if(m[y*W+xx]){o[y*W+xx-1]=o[y*W+xx+1]=1;o[(y-1)*W+xx]=1;o[(y+1)*W+xx]=1;}return o;};
- const A=ink(ia),B=ink(ib),A2=dil(A),B2=dil(B);let cA=0,cB=0,mAB=0,mBA=0;
+ const norm=img=>{
+  const cw=img.naturalWidth||img.width,ch=img.naturalHeight||img.height;if(!cw||!ch)return null;
+  const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;const x=cv.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(img,0,0);
+  const d=x.getImageData(0,0,cw,ch).data;let x0=cw,y0=ch,x1=-1,y1=-1;
+  for(let y=0;y<ch;y++)for(let xx=0;xx<cw;xx++){const i=(y*cw+xx)*4;if(d[i]+d[i+1]+d[i+2]<600){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  if(x1<0)return null;
+  const bw=x1-x0+1,bh=y1-y0+1,margin=3;
+  const sc=Math.min((W-2*margin)/bw,(H-2*margin)/bh);
+  const dw=Math.max(1,Math.round(bw*sc)),dh=Math.max(1,Math.round(bh*sc));
+  const cv2=document.createElement('canvas');cv2.width=W;cv2.height=H;const x2=cv2.getContext('2d');
+  x2.fillStyle='#fff';x2.fillRect(0,0,W,H);
+  x2.drawImage(cv,x0,y0,bw,bh,Math.round((W-dw)/2),Math.round((H-dh)/2),dw,dh);
+  const dd=x2.getImageData(0,0,W,H).data;const m=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++)m[i]=(dd[i*4]+dd[i*4+1]+dd[i*4+2])<600?1:0;return m;};
+ const dil=m=>{const o=new Uint8Array(m);for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){if(!m[y*W+xx])continue;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const ny=y+dy,nx=xx+dx;if(ny>=0&&ny<H&&nx>=0&&nx<W)o[ny*W+nx]=1;}}return o;};
+ const A=norm(ia),B=norm(ib);if(!A||!B)return 0;const A2=dil(A),B2=dil(B);let cA=0,cB=0,mAB=0,mBA=0;
  for(let i=0;i<W*H;i++){if(A[i]){cA++;if(B2[i])mAB++;}if(B[i]){cB++;if(A2[i])mBA++;}}
- if(!cA||!cB)return 0;return (mAB/cA+mBA/cB)/2;});}
+ if(!cA||!cB)return 0;return Math.min(mAB/cA,mBA/cB);});}
+// Inline error line inside the document dialog: toasts render behind the modal, so every refusal
+// reason is shown where the player is looking, and cleared as soon as they start drawing again.
+function docErr(t){const el=$('#doc-err');if(el){el.textContent=t||'';el.className=t?'neg':'';}}
 function bindPad(sel){const c=$(sel||'#sigpad');if(!c)return;const x=c.getContext('2d');x.strokeStyle='#132033';x.lineWidth=2.4;x.lineCap='round';let on=false;
  const pos=e=>{const r=c.getBoundingClientRect();return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height];};
- c.addEventListener('pointerdown',e=>{on=true;c._drawn=1;const ab=$('#doc-approve');if(ab){ab.disabled=false;ab.textContent='اعتمد';}try{c.setPointerCapture(e.pointerId);}catch(_){}const[a,b]=pos(e);x.beginPath();x.moveTo(a,b);e.preventDefault();});
+ c.addEventListener('pointerdown',e=>{on=true;c._drawn=1;docErr('');const ab=$('#doc-approve');if(ab){ab.disabled=false;ab.textContent='اعتمد';}try{c.setPointerCapture(e.pointerId);}catch(_){}const[a,b]=pos(e);x.beginPath();x.moveTo(a,b);e.preventDefault();});
  c.addEventListener('pointermove',e=>{if(!on)return;const[a,b]=pos(e);x.lineTo(a,b);x.stroke();e.preventDefault();});
  c.addEventListener('pointerup',()=>{on=false;if(c.id==='wizsig')wiz.refSign=c.toDataURL('image/png');});}
 function openDoc(doc,exec){docView={doc,exec};let dlg=$('#doc-view');
  if(!dlg){dlg=document.createElement('dialog');dlg.id='doc-view';document.body.appendChild(dlg);}
- dlg.innerHTML=`<div class="market-kicker">${exec?'راجع المستند وامضِه قبل التنفيذ':'مستند من الأرشيف'}</div><h2>${docTitle(doc)} ${doc.serial}</h2>${paperHtml(doc,!doc.sign)}<div class="market-review-actions" ${doc.sign?'style="grid-template-columns:1fr 1fr 1fr"':''}><button onclick="A('docCancel')">رجوع</button>${doc.sign?`<button onclick="A('docPng','${doc.id}')">صورة PNG</button><button class="market-main" onclick="A('docPrint')">طباعة / PDF</button>`:`<button class="market-main" id="doc-approve" disabled onclick="A('docGo')">اعتمد بعد التوقيع</button>`}</div>`;
+ dlg.innerHTML=`<div class="market-kicker">${exec?'راجع المستند وامضِه قبل التنفيذ':'مستند من الأرشيف'}</div><h2>${docTitle(doc)} ${doc.serial}</h2>${paperHtml(doc,!doc.sign)}${doc.sign?'':'<div id="doc-err" role="alert" style="min-height:20px;font-size:13px;text-align:center;margin:4px 2px 0"></div>'}<div class="market-review-actions" ${doc.sign?'style="grid-template-columns:1fr 1fr 1fr"':''}><button onclick="A('docCancel')">رجوع</button>${doc.sign?`<button onclick="A('docPng','${doc.id}')">صورة PNG</button><button class="market-main" onclick="A('docPrint')">طباعة / PDF</button>`:`<button class="market-main" id="doc-approve" disabled onclick="A('docGo')">اعتمد بعد التوقيع</button>`}</div>`;
  if(!dlg.open)dlg.showModal();bindPad();}
 async function docCanvas(d){const cv=document.createElement('canvas');cv.width=800;cv.height=1240;const x=cv.getContext('2d');
  x.fillStyle='#fff';x.fillRect(0,0,800,1240);x.direction='rtl';
@@ -458,8 +499,9 @@ async function docCanvas(d){const cv=document.createElement('canvas');cv.width=8
    x.textAlign='right';x.font='bold 15px system-ui';x.fillStyle=NV;x.fillText(title,xr-10,y+22);
    x.font='14px system-ui';lines.forEach((ln,i)=>{const ly=y+46+i*22;const on=ln[0];x.strokeStyle=NV;x.lineWidth=1.4;x.strokeRect(xr-24,ly-10,11,11);if(on){x.fillStyle=TL;x.font='bold 12px system-ui';x.textAlign='center';x.fillText('✓',xr-18.5,ly);x.font='14px system-ui';}x.fillStyle=NV;x.textAlign='right';x.fillText(ln[1],xr-32,ly);});};
   box(404,764,'شروط الدفع',[[d.mode!=='later'&&d.mode!=='expdef','فوري عند الاستلام'],[d.mode==='later'||d.mode==='expdef','آجل — فاتورة تُسدد أسبوع '+(d.week+2)]]);
-  const del=[[!d.mode||d.mode==='regular'||d.mode==='later','عادي'+(lead?' — يوصل أسبوع '+(d.week+lead):' — توريد فوري')]];
-  if(lead>=2)del.push([d.mode==='exp'||d.mode==='expdef','عاجل (+3%) — يوصل أسبوع '+(d.week+Math.ceil(lead/2))]);
+  const regOn=!d.mode||d.mode==='regular'||d.mode==='later',expOn=d.mode==='exp'||d.mode==='expdef';
+  const del=[[regOn,'عادي'+(lead?' — يوصل أسبوع '+(regOn?d.arrive:d.week+lead):' — توريد فوري')]];
+  if(lead>=2)del.push([expOn,'عاجل (+3%) — يوصل أسبوع '+(expOn?d.arrive:d.week+Math.ceil(lead/2))]);
   if(lead)del.push([d.mode==='rush','فوري (+5%) — تسليم فوري']);
   box(40,388,'شروط التوريد',del);
   y+=boxH+16;
@@ -705,7 +747,7 @@ function decisionStrip(){
  return `<section class=dcard-list aria-label="محتاج قرارك">${cards.map(c=>`<div class="dcard ${c.tone}">
   <div class=dcard-main><b>${c.mat&&MAT_IC[c.mat]?`<img src="${MAT_IC[c.mat]}" style="width:22px;height:22px;border-radius:6px;background:#1a2436;vertical-align:middle;margin-left:5px">`:''}${esc(c.title)}</b><small>${esc(c.line)}</small></div>
   ${cardConfirm===c.k&&c.act?`<div class=dcard-confirm><p>${esc(c.act.confirm)}</p><div class=row><button class=big onclick="A('cardGo','${c.k}')">أوافق</button><button class="big back" onclick="A('cardCancel')">رجوع</button></div></div>`
-   :`<div class=dcard-actions>${c.act?`<button onclick="A('cardAsk','${c.k}')">${esc(c.act.label)}</button>`:''}${c.alt?c.alt.kind==='wait'?`<button class=dcard-more onclick="A('cardWait')">${esc(c.alt.label)}</button>`:`<button class=dcard-more onclick="A('tab','${c.alt.tab}')">${esc(c.alt.label)}</button>`:''}</div>`}
+   :`<div class=dcard-actions>${c.act?`<button onclick="A('cardAsk','${c.k}')">${esc(c.act.label)}${c.act.kind==='buy'||c.act.kind==='buyNow'?' ✍️':''}</button>`:''}${c.alt?c.alt.kind==='wait'?`<button class=dcard-more onclick="A('cardWait')">${esc(c.alt.label)}</button>`:`<button class=dcard-more onclick="A('tab','${c.alt.tab}')">${esc(c.alt.label)}</button>`:''}</div>`}
  </div>`).join('')}</section>`;}
 function wdCard(){const W=E.withdrawalRisk(S);if(!W)return '';
  const when=W.weeksLeft<=1?'<b class=neg>لو الأسبوع ده قفل بالسالب، العميل هيسحب المشروع.</b>':'<b>لو الأسبوع ده واللي بعده قفلوا بالسالب، العميل هيسحب المشروع.</b>';
