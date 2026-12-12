@@ -39,9 +39,9 @@ A problem occurred configuring root project 'android'.
          buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder-test-api:9.4.1
          buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:aaptcompiler:9.4.1
       > Repository MavenRepo is disabled due to earlier error below:
-         > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-            > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
-               > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+         > Could not resolve com.google.crypto.tink:tink:1.7.0.
+            > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
+               > Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
                   > Received status code 429 from server: Too Many Requests
    > Could not resolve org.ow2.asm:asm:9.9.
      Required by:
@@ -51,6 +51,15 @@ A problem occurred configuring root project 'android'.
       > Could not resolve org.ow2.asm:asm:9.9.
          > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9/asm-9.9.pom'.
             > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9/asm-9.9.pom'.
+               > Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
+     Required by:
+         buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1
+         buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdklib:32.4.1
+         buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.analytics-library:crash:32.4.1
+      > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
                > Received status code 429 from server: Too Many Requests
    > Could not resolve commons-io:commons-io:2.16.1.
      Required by:
@@ -147,13 +156,6 @@ A problem occurred configuring root project 'android'.
       > Could not resolve com.google.code.gson:gson:2.11.0.
          > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.pom'.
             > Could not GET 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.pom'.
-               > Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.crypto.tink:tink:1.7.0.
-     Required by:
-         buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1
-      > Could not resolve com.google.crypto.tink:tink:1.7.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
                > Received status code 429 from server: Too Many Requests
    > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.2.0.
      Required by:
@@ -484,8 +486,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder-test-api:9.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:aaptcompiler:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -543,7 +545,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -663,8 +665,8 @@ Cause 4: org.gradle.internal.resolve.ModuleVersionResolveException: Could not re
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:gradle-api:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -722,7 +724,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2093,8 +2095,8 @@ Cause 20: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.google.gms:google-services:4.5.0
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2152,7 +2154,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2185,8 +2187,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.ddms:ddmlib:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.layoutlib:layoutlib-api:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2244,7 +2246,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2280,8 +2282,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > androidx.databinding:databinding-compiler-common:9.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdk-common:32.4.1 > com.android.tools:common:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2339,7 +2341,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2371,8 +2373,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdk-common:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder:9.4.1 > com.android.tools.build:apkzlib:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2430,7 +2432,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2462,8 +2464,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdk-common:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder:9.4.1 > com.android.tools.build:apkzlib:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2521,7 +2523,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2553,8 +2555,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdk-common:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:bundletool:1.18.3
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2612,7 +2614,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2642,8 +2644,8 @@ Cause 26: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2701,7 +2703,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2738,8 +2740,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdk-common:32.4.1 > com.android.tools:common:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder:9.4.1 > com.android.tools.build:apkzlib:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2797,7 +2799,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2829,8 +2831,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdklib:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:repository:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2888,7 +2890,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -2918,8 +2920,8 @@ Cause 29: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdk-common:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -2977,7 +2979,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3008,8 +3010,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdklib:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.analytics-library:crash:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3067,7 +3069,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3097,8 +3099,8 @@ Cause 31: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:repository:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3156,7 +3158,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3188,8 +3190,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder:9.4.1 > com.android.tools.analytics-library:tracker:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.analytics-library:shared:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3247,7 +3249,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3278,8 +3280,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.ddms:ddmlib:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.layoutlib:layoutlib-api:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3337,7 +3339,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3367,8 +3369,8 @@ Cause 34: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:bundletool:1.18.3
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3426,7 +3428,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3456,8 +3458,8 @@ Cause 35: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:bundletool:1.18.3
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3515,7 +3517,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3545,8 +3547,8 @@ Cause 36: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:bundletool:1.18.3
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3604,7 +3606,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3810,8 +3812,8 @@ Cause 39: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:bundletool:1.18.3
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3869,7 +3871,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3899,8 +3901,8 @@ Cause 40: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:bundletool:1.18.3
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -3958,7 +3960,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -3988,8 +3990,8 @@ Cause 41: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:bundletool:1.18.3
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -4047,7 +4049,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -4077,8 +4079,8 @@ Cause 42: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.analytics-library:crash:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -4136,7 +4138,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -4167,8 +4169,8 @@ Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.analytics-library:shared:32.4.1
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools:sdk-common:32.4.1 > com.android.tools:common:32.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -4226,7 +4228,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -4256,8 +4258,8 @@ Cause 44: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > androidx.databinding:databinding-compiler-common:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -4315,7 +4317,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -4609,8 +4611,8 @@ Cause 48: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -4668,7 +4670,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -4873,8 +4875,8 @@ Required by:
     buildscript of root project 'android' > com.google.gms:google-services:4.5.0 > com.google.android.gms:strict-version-matcher-plugin:1.2.4
     buildscript of root project 'android' > com.android.tools.build:gradle:9.4.1 > com.android.tools.build:builder:9.4.1 > com.android.tools.build:apkzlib:9.4.1
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -4932,7 +4934,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -4962,8 +4964,8 @@ Cause 52: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.google.gms:google-services:4.5.0 > com.google.android.gms:strict-version-matcher-plugin:1.2.4
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -5021,7 +5023,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -5051,8 +5053,8 @@ Cause 53: org.gradle.internal.resolve.ModuleVersionResolveException: Could not r
 Required by:
     buildscript of root project 'android' > com.google.gms:google-services:4.5.0 > com.google.android.gms:strict-version-matcher-plugin:1.2.4
 Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Repository MavenRepo is disabled due to earlier error below:
-Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resolve.ModuleVersionResolveException: Could not resolve com.google.crypto.tink:tink:1.7.0.
+Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.ResourceExceptions.failure(ResourceExceptions.java:78)
 	at org.gradle.internal.resource.ResourceExceptions.getFailed(ResourceExceptions.java:57)
 	at org.gradle.api.internal.artifacts.repositories.resolver.DefaultExternalResourceArtifactResolver.downloadByCoords(DefaultExternalResourceArtifactResolver.java:154)
@@ -5110,7 +5112,7 @@ Caused by: org.gradle.api.resources.ResourceException: Could not get resource 'h
 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
 	at java.base/java.lang.Thread.run(Thread.java:1583)
-Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+Caused by: org.gradle.internal.resource.transport.http.HttpRequestException: Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.processResponse(ApacheCommonsHttpClient.java:299)
 	at org.gradle.internal.resource.transport.http.ApacheCommonsHttpClient.performGet(ApacheCommonsHttpClient.java:135)
 	at org.gradle.internal.resource.transport.http.HttpResourceAccessor.openResource(HttpResourceAccessor.java:49)
@@ -5138,4 +5140,4 @@ Caused by: org.gradle.internal.resource.HttpErrorStatusCodeException: Received s
 	... 74 more
 
 
-BUILD FAILED in 14s
+BUILD FAILED in 13s
