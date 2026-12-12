@@ -1,3 +1,4 @@
+import * as Campaign from './campaign.js';
 import { CASES } from './casebook.js';
 import { SECTORS } from './packs.js';
 import PRICES from './prices.json' with {type:'json'};
@@ -860,8 +861,23 @@ export function materialForecast(s,weeks=3){
  return {weeks:out.map(w=>w.week),rows};
 }
 
-export function advance(s){
- if(s.over||s.event)return;ensureRoster(s);s.debt=s.debt||{bal:0};const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
+export const campaignCosts=s=>Math.ceil(wageWeek(s)*2+Campaign.dueBills(s)+logisticsWeek(s)+(s.loan?.bal||0)*(s.loan?.rate||0)+(s.week%13===0?payables(s).taxEst:0));
+export function bidCampaign(s,ix,method){
+ if(s.sector!=='contracting'||s.rep<70||s.over||s.campaign)return 'المناقصة مش متاحة للشركة دلوقتي.';
+ const offer=Campaign.tender(ix,method);if(!offer)return 'اختار السعر وخطة التنفيذ.';
+ if(!offer.win)return 'المنافس كسب بالنقاط، مفيش خصم. راجع السعر وخطة التنفيذ.';
+ if(s.cash-offer.guarantee-offer.setup<Campaign.DEAL.buffer+campaignCosts(s))return 'السيولة مش كفاية للضمان واحتياطي الأجور والموردين.';
+ moveCash(s,-offer.guarantee,'campaignGuarantee');moveCash(s,-offer.setup,'campaignSetup');
+ s.campaign=Campaign.newCampaign(offer,s.week);moveCash(s,s.campaign.received,'campaignCollection');return null;
+}
+export function advance(s,campaignChoice){
+ if(s.over||s.event)return;
+ if(Campaign.active(s)){
+  if(!campaignChoice)return 'اختار خطة المقاول العام للأسبوع ده.';
+  const out=Campaign.step(s.campaign,campaignChoice,s.cash,campaignCosts(s));
+  if(!out)return 'الخطة مش متاحة أو السيولة مش كفاية.';
+  moveCash(s,out.incoming,'campaignCollection');moveCash(s,-out.cost,'campaignWork');moveCash(s,out.release,'campaignGuaranteeReturn');
+ }ensureRoster(s);s.debt=s.debt||{bal:0};const P=pack(s);const ph=PHASES[s.market.phase];const R={week:s.week,rev:0,wages:0,mats:0,over:0,notes:[]};
  runCaseJobs(s,R);processSupplierOrders(s,R);
  // idle detection
  // resolve tenders
@@ -975,7 +991,7 @@ export function advance(s){
   else s.debtWeeks=0;
   if(s.debtWeeks>=3&&s.projects.length)withdrawProject(s,R);
   if(hadDebt&&s.debt.bal<=0){s.rep=clamp(s.rep+2,0,100);R.notes.push('✅ اتسددت المديونية بالكامل — السوق بيلاحظ الالتزام (سمعة +2).');s.log.unshift('اتسددت المديونية بالكامل.');}
-  if(s.debt.bal>4*s.start&&!s.projects.length&&receivables(s)<=0){s.over='insolvent';s.log.unshift('إعسار كامل: المديونية ('+fmt(s.debt.bal)+') تجاوزت 4 أضعاف رأس المال ومفيش شغل ولا مستحقات.');}}
+  if(s.debt.bal>4*s.start&&!s.projects.length&&!Campaign.active(s)&&receivables(s)<=0){s.over='insolvent';s.log.unshift('إعسار كامل: المديونية ('+fmt(s.debt.bal)+') تجاوزت 4 أضعاف رأس المال ومفيش شغل ولا مستحقات.');}}
  s.week++;tickHQ(s,R);tickBuilds(s);trackLevelPts(s,R);
  if(rnd(s)<0.22&&!s.over&&!s.event){s.evCd=s.evCd||{};const CD={inspect:13,raise:8,poach:10,sick:10,weather:8,subcon:12,concrete:10,consult:8,equip:8,latepay:6,price:6,viral:8,foodsafe:13,supplier:8,hygiene:10,season:10,delivery:16,kitchen:12};const recent=new Set((s.recentCases||[]).slice(0,5));const contextual=Object.keys(contextualCases).filter(k=>!recent.has(k)&&!(s.evCd[k]>s.week)&&caseContext(s,contextualCases[k][1]));
   // Use a dedicated PRNG stream so contextual selection does not perturb market or tender rolls.
@@ -1381,7 +1397,7 @@ export const reorderPoint=(s,m)=>Math.ceil(needPerWeek(s,m)*((MAT_LEAD[m]||0)+1)
 // No tenders, events, market moves, buying, hiring, loans, taxes or late-penalties; cash never goes below zero.
 export const OFFLINE_MAX=7;
 export function catchUp(s,now){
- if(!s||s.over||!Number.isFinite(now))return null;if(!Number.isFinite(s.lastSeen)||s.lastSeen<=0){s.lastSeen=now;return null;}
+ if(!s||s.over||Campaign.active(s)||!Number.isFinite(now))return null;if(!Number.isFinite(s.lastSeen)||s.lastSeen<=0){s.lastSeen=now;return null;}
  const elapsed=Math.floor((now-s.lastSeen)/3600000),weeks=Math.min(OFFLINE_MAX,elapsed);if(weeks<1)return null;
  ensureRoster(s);s.debt=s.debt||{bal:0};
  const P=pack(s);const A={weeks:0,paid:0,wages:0,done:[],stages:[],milestones:[],walk:0,startCash:Math.round(s.cash),stop:null,from:s.week};
