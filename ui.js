@@ -106,7 +106,7 @@ const actions={
  async docGo(){const v=docView;if(!v||v._go)return;v._go=1;const ab0=$('#doc-approve');if(ab0)ab0.disabled=true;const pad=$('#sigpad');
   if(pad){if(!pad._drawn){v._go=0;if(ab0)ab0.disabled=false;docErr('امضِ الأول فوق مربع التوقيع');return;}
    const fresh=pad.toDataURL('image/png');
-   if(S.refSign){const sc=await sigScore(fresh,S.refSign);if(sc<SIG_MIN){v._go=0;pad._drawn=0;pad.getContext('2d').clearRect(0,0,pad.width,pad.height);const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}docErr('العلامة مش شبه علامة الإمضا المحفوظة — ارسم نفس الشكل تاني (الحجم والمكان على المربع مش محسوبين)');return;}v.doc.sign=fresh;}
+   if(S.refSign){const sc=await sigScore(fresh,S.refSign);if(sc.mean<SIG_MIN||sc.min<SIG_FLOOR){v._go=0;pad._drawn=0;pad.getContext('2d').clearRect(0,0,pad.width,pad.height);const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}docErr('العلامة مش شبه علامة الإمضا المحفوظة — ارسم نفس الشكل تاني (الحجم والمكان على المربع مش محسوبين)');return;}v.doc.sign=fresh;}
    else{v._go=0;const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}docErr('عيّن علامة الإمضا الأول من زر «ارسم علامة الإمضا» تحت');return;}}
   if(v.exec){const {m,mode,q}=v.exec;const e=(mode==='rush'?E.buyNow:mode==='later'?E.buyDeferred:mode==='expdef'?E.buyExpeditedDeferred:mode==='exp'?E.buyExpedited:E.buy)(S,m,q);
    if(e){v._go=0;if(ab0)ab0.disabled=false;docErr(e);return;}
@@ -417,10 +417,13 @@ function syncClaimDocs(){const docs=S.docs=S.docs||[];for(const p of [...S.proje
 // Game-mark comparison for the fictional signature (this is not identity verification): each
 // drawing is cropped to its own ink and re-fitted into the grid centered, keeping its proportions,
 // so the same mark redrawn bigger, smaller or in another corner of the pad still matches, while a
-// clearly different shape does not. Size and placement on the pad are never penalized.
-const SIG_MIN=0.6;
+// clearly different shape does not. The redraw is then compared over small rotations and shifts
+// with a wide stroke tolerance, so the same mark redrawn by hand with natural wobble passes
+// (about 70%+ shape match) while a clearly different shape is still refused. Size and placement
+// on the pad are never penalized.
+const SIG_MIN=0.72,SIG_FLOOR=0.55;
 function sigScore(a,b){return Promise.all([a,b].map(src=>new Promise(res=>{const img=new Image();img.onload=()=>res(img);img.onerror=()=>res(null);img.src=src;}))).then(([ia,ib])=>{
- if(!ia||!ib)return 0;const W=96,H=36;
+ if(!ia||!ib)return {min:0,mean:0};const W=96,H=36;
  const norm=img=>{
   const cw=img.naturalWidth||img.width,ch=img.naturalHeight||img.height;if(!cw||!ch)return null;
   const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;const x=cv.getContext('2d');
@@ -436,10 +439,18 @@ function sigScore(a,b){return Promise.all([a,b].map(src=>new Promise(res=>{const
   x2.drawImage(cv,x0,y0,bw,bh,Math.round((W-dw)/2),Math.round((H-dh)/2),dw,dh);
   const dd=x2.getImageData(0,0,W,H).data;const m=new Uint8Array(W*H);
   for(let i=0;i<W*H;i++)m[i]=(dd[i*4]+dd[i*4+1]+dd[i*4+2])<600?1:0;return m;};
- const dil=m=>{const o=new Uint8Array(m);for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){if(!m[y*W+xx])continue;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const ny=y+dy,nx=xx+dx;if(ny>=0&&ny<H&&nx>=0&&nx<W)o[ny*W+nx]=1;}}return o;};
- const A=norm(ia),B=norm(ib);if(!A||!B)return 0;const A2=dil(A),B2=dil(B);let cA=0,cB=0,mAB=0,mBA=0;
- for(let i=0;i<W*H;i++){if(A[i]){cA++;if(B2[i])mAB++;}if(B[i]){cB++;if(A2[i])mBA++;}}
- if(!cA||!cB)return 0;return Math.min(mAB/cA,mBA/cB);});}
+ const dil=(m,rad)=>{const o=new Uint8Array(m);for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){if(!m[y*W+xx])continue;for(let dy=-rad;dy<=rad;dy++)for(let dx=-rad;dx<=rad;dx++){const ny=y+dy,nx=xx+dx;if(ny>=0&&ny<H&&nx>=0&&nx<W)o[ny*W+nx]=1;}}return o;};
+ const shf=(m,dx,dy)=>{const o=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){const sx=xx-dx,sy=y-dy;if(sx>=0&&sy>=0&&sx<W&&sy<H)o[y*W+xx]=m[sy*W+sx];}return o;};
+ const rot=(m,deg)=>{const r=deg*Math.PI/180,c=Math.cos(r),s=Math.sin(r),o=new Uint8Array(W*H),cx=W/2,cy=H/2;for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){const px=xx-cx,py=y-cy,sx=Math.round(cx+px*c+py*s),sy=Math.round(cy-px*s+py*c);if(sx>=0&&sy>=0&&sx<W&&sy<H&&m[sy*W+sx])o[y*W+xx]=1;}return o;};
+ const cov=(A,B2)=>{let c=0,m=0;for(let i=0;i<W*H;i++)if(A[i]){c++;if(B2[i])m++;}return c?m/c:0;};
+ const A=norm(ia),B=norm(ib);if(!A||!B)return {min:0,mean:0};
+ const RAD=3,SH=3,ROTS=[-15,-10,-5,0,5,10,15],A2=dil(A,RAD);let best={min:-1,mean:0};
+ for(const rd of ROTS){const Br=rd?rot(B,rd):B,B2r=dil(Br,RAD);
+  for(let dy=-SH;dy<=SH;dy++)for(let dx=-SH;dx<=SH;dx++){
+   const Bs=(dx||dy)?shf(Br,dx,dy):Br,B2=(dx||dy)?shf(B2r,dx,dy):B2r;
+   const a=cov(A,B2),bb=cov(Bs,A2),mn=Math.min(a,bb);
+   if(mn>best.min)best={min:mn,mean:(a+bb)/2};}}
+ return best;});}
 // Inline error line inside the document dialog: toasts render behind the modal, so every refusal
 // reason is shown where the player is looking, and cleared as soon as they start drawing again.
 function docErr(t){const el=$('#doc-err');if(el){el.textContent=t||'';el.className=t?'neg':'';}}
