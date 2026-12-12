@@ -9,7 +9,7 @@ import {hq_1,hq_2,hq_3,hq_4,hq_5,hq_6} from './art/art-hq.js';
 import * as IC from './art/art-icons.js';
 import {map_egypt} from './art/art-map.js';
 const $=s=>document.querySelector(s);const fmt=E.fmt;
-const KEY='companySimSave1';let S=null,tab='home',drawer=null,goTop=false,navFocus='',sel=null,scene=null,wiz={sector:'contracting',cap:1,staff:null,name:''};
+const KEY='companySimSave1';let S=null,tab='home',drawer=null,goTop=false,navFocus='',sel=null,scene=null,wiz={sector:'contracting',cap:1,staff:null,name:''},cardConfirm=null,shortConfirm=null,docView=null;
 const emptyWiz=()=>({sector:'contracting',cap:1,staff:null,name:''});
 let compareUpgrade=['hq:house','hq:wh'];
 let emergPreview=false;
@@ -34,10 +34,15 @@ window.__sim={get S(){return S;},E,go:t=>actions.tab(t),act:a=>actions[a.k](...(
 const actions={
  setSector(id){rememberName();wiz.sector=id;wiz.staff=null;draw();},setCap(i){rememberName();wiz.cap=i;draw();},
  staffDelta(r,d){rememberName();const P=SECTORS[wiz.sector];wiz.staff=wiz.staff||{...P.startStaff};wiz.staff[r]=Math.max(0,(wiz.staff[r]||0)+d);draw();},
- found(){rememberName();const name=wiz.name.trim()||'شركتي';const fresh=E.newGame({sector:wiz.sector,name,capitalIdx:wiz.cap,staff:wiz.staff});if(switchCompany(fresh))toast('تم تأسيس '+name);},
+ async wizLogo(kind){const inp=$(kind===1?'#wizlogofile':'#wizemblemfile');const f=inp&&inp.files&&inp.files[0];if(!f)return;rememberName();
+  try{const img=await createImageBitmap(f);const cv=document.createElement('canvas');const sc=Math.min(1,640/Math.max(img.width,img.height));cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+   if(kind===1){wiz.logo=cv.toDataURL('image/png');if(!wiz.emblem){const eh=Math.max(1,Math.round(cv.height*0.55));const ec=document.createElement('canvas');ec.width=cv.width;ec.height=eh;ec.getContext('2d').drawImage(cv,0,0,cv.width,eh,0,0,cv.width,eh);wiz.emblem=ec.toDataURL('image/png');wiz.emblemCustom=false;}}
+   else{wiz.emblem=cv.toDataURL('image/png');wiz.emblemCustom=true;}
+   draw();}catch(e){toast('تعذرت قراءة الصورة');}},
+ found(){rememberName();const name=wiz.name.trim()||'شركتي';const fresh=E.newGame({sector:wiz.sector,name,capitalIdx:wiz.cap,staff:wiz.staff});if(wiz.logo)fresh.logo=wiz.logo;if(wiz.emblem){fresh.emblem=wiz.emblem;fresh.emblemCustom=!!wiz.emblemCustom;}if(wiz.refSign)fresh.refSign=wiz.refSign;if(switchCompany(fresh))toast('تم تأسيس '+name);},
  tab(t){const dest=({ai:'week',dash:'week',comp:'offers',co:'hq'})[t]||t;
   if(Object.hasOwn(DRAWERS,dest)){drawer=dest;draw();return;}
-  const had=drawer;drawer=null;const next=Object.hasOwn(PANEL_AREA,dest)?dest:'home';
+  const had=drawer;drawer=null;cardConfirm=null;const next=Object.hasOwn(PANEL_AREA,dest)?dest:'home';
   if(next!==tab){tab=next;goTop=true;navFocus=next;}
   else if(had){draw();return;}
   draw();},
@@ -50,6 +55,19 @@ const actions={
  emergShow(){emergPreview=true;draw();},emergHide(){emergPreview=false;draw();},
  emergGo(){emergPreview=false;const e=E.emergencyFinance(S);toast(e||'✅ وصلك التمويل الطارئ — الكاش في حسابك');save();draw();},
  emergRepay(){toast(E.repayEmergency(S)||'تم سداد التمويل الطارئ');save();draw();},
+ // decision cards: cost-first confirmation, then the engine action. Cards persist until their condition clears.
+ cardAsk(k){const c=E.decisionCards(S).find(x=>x.k===k);if(!c||!c.act)return;
+  if(c.act.kind==='goEmerg'){emergPreview=true;actions.tab('fin');return;}
+  cardConfirm=k;draw();},
+ cardGo(k){const c=E.decisionCards(S).find(x=>x.k===k);cardConfirm=null;if(!c||!c.act)return;
+  const a=c.act;let e=null,done='تم';
+  if(a.kind==='buy'){e=E.buy(S,a.mat,a.qty);done='تم عقد التوريد — التسليم في ميعاده المتفق عليه';}
+  else if(a.kind==='buyNow'){e=E.buyNow(S,a.mat,a.qty);done='وصلت الخامة فورًا';if(!e)(S.orders||[]).forEach(o=>{if(o.mat===a.mat&&o.late)o.covered=1;});}
+  else if(a.kind==='payBill'){e=E.payBill(S,a.i);done='تم سداد الفاتورة';}
+  else return;
+  toast(e||done);save();draw();},
+ cardCancel(){cardConfirm=null;draw();},
+ cardWait(){cardConfirm=null;toast('تمام — الكارت هيفضل ظاهر لحد ما المشكلة تتحل');draw();},
  discClaim(pid,ci){toast(E.discountClaim(S,pid,ci)||'✅ اتقبض المستخلص فورًا');save();draw();},
  urgent(pid){const e=E.urgentInvoice(S,pid);toast(e||'اتقدم مستخلص عاجل، يُصرف الأسبوع الجاي');save();draw();},
  loan(){toast(E.takeLoan(S)||'تم القرض');save();draw();},repay(){toast(E.repayLoan(S)||'تم السداد');save();draw();},payDebt(){toast(E.payDebt(S)||'تم السداد من المديونية');save();draw();},
@@ -74,12 +92,55 @@ const actions={
  marketReview:reviewMarketOrder,marketConfirm:confirmMarketOrder,
  buy(m){const q=Number($('#q'+m).value);const e=E.buy(S,m,q);toast(e||'تم الشراء');save();draw();},
  buyDef(m){const q=Number($('#q'+m).value);const e=E.buyDeferred(S,m,q);toast(e||'تم الشراء بالأجل — السداد بعد أسبوعين (+5%)');save();draw();},
- buyNow(m){const q=Number($('#q'+m).value);const e=E.buyNow(S,m,q);toast(e||'شراء فوري وصل دلوقتي (+8%)');save();draw();},
+ buyNow(m){const q=Number($('#q'+m).value);const e=E.buyNow(S,m,q);toast(e||'شراء فوري وصل دلوقتي (+5%)');save();draw();},
+ buyExp(m){const q=Number($('#q'+m).value);const e=E.buyExpedited(S,m,q);toast(e||'توريد مستعجل اتعقد (+3%)');save();draw();},
  cancelOrd(i){const e=E.cancelOrder(S,i);toast(e||'اتلغى الطلب واترد المبلغ');save();draw();},
  conc(){const e=E.produceConc(S);toast(e||'اتصنعت خلطة 10 م³ خرسانة جاهزة');save();draw();},
  payBill(i){const e=E.payBill(S,i);toast(e||'تم السداد المبكر');save();draw();},
- buyShort(pid){const p=S.projects.find(x=>x.id===pid);if(!p)return;const r=E.buyWeeklyShort(S,p);
+ buyShort(pid){shortConfirm=pid;draw();},
+ buyShortGo(pid){shortConfirm=null;const p=S.projects.find(x=>x.id===pid);if(!p)return;const r=E.buyWeeklyShort(S,p);
   toast(r.error||(r.count?'اشتريت نواقص الأسبوع بـ'+fmt(r.price):'المخزون والتوريدات المستحقة كفاية الأسبوع ده'));save();draw();},
+ buyShortCancel(){shortConfirm=null;draw();},
+ async docGo(){const v=docView;if(!v)return;const pad=$('#sigpad');
+  if(pad){if(!pad._drawn)return toast('امضِ الأول فوق مربع التوقيع');
+   const fresh=pad.toDataURL('image/png');
+   if(S.refSign){const sc=await sigScore(fresh,S.refSign);if(sc<0.5){pad._drawn=0;pad.getContext('2d').clearRect(0,0,pad.width,pad.height);const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}return toast('العلامة مش قريبة من علامة الإمضا المرجعية — جرّب تاني');}v.doc.sign=fresh;}
+   else{const ab=$('#doc-approve');if(ab){ab.disabled=true;ab.textContent='اعتمد بعد التوقيع';}return toast('عيّن علامة الإمضا الأول: الشركة ← أرشيف الشركة ← «ارسم علامة الإمضا»');}}
+  if(v.exec){const {m,mode,q}=v.exec;const e=(mode==='rush'?E.buyNow:mode==='later'?E.buyDeferred:mode==='expdef'?E.buyExpeditedDeferred:mode==='exp'?E.buyExpedited:E.buy)(S,m,q);
+   if(e){toast(e);return;}
+   (S.docs=S.docs||[]).unshift(v.doc);}
+  docView=null;const dlg=$('#doc-view');dlg&&dlg.close();save();draw();
+  toast(v.exec?'اتوقّع أمر الشراء واتنفّذ':'اتوقّع المستند واتحفظ في الأرشيف');},
+ docCancel(){docView=null;const dlg=$('#doc-view');dlg&&dlg.close();draw();},
+ docOpen(id){const d=(S.docs||[]).find(x=>x.id===id);if(d)openDoc(d,null);},
+ poOpen(key){const[m,nw]=key.split(':');const sug=E.officerScan(S).find(x=>x.mat===m&&String(x.needWk)===nw);if(!sug)return toast('الاقتراح اتغيّر — راجع السوق');
+  const q=sug.qty,mode=sug.mode,lead=E.MAT_LEAD[m]||0;
+  const disc=E.buyDisc(S,m),unit=Math.round(E.itemPrice(S,m)*(1-disc)),sub=unit*q,price=sug.price;
+  const arrive=mode==='rush'||!lead?S.week:(mode==='exp'||mode==='expdef')?S.week+Math.ceil(lead/2):S.week+lead;
+  const sp=E.storagePreview(S,m,q,arrive);
+  const notes=`تقرير مهندس الموقع: الاحتياج أسبوع ${sug.needWk}. `+(sp?sp.fee?`المخزن عند الاستلام المتوقع ${sp.load}/${sp.cap} — مناولة مقدّرة ~${fmt(sp.fee)} ج.م/أسبوع (بتتحسب وقتها، مش ضمن الإجمالي).`:`المخزن عند الاستلام المتوقع ${sp.load}/${sp.cap} — بدون مناولة.`:'بدون تخزين.')+` سعر الوحدة وفق السعر المنشور ${PRICES.asOf}.`;
+  const emp=(S.emps||[]).find(e=>e.role==='proc');
+  const doc={id:'dp'+Date.now(),kind:'po',serial:docSeq('po'),week:S.week,mat:m,qty:q,mode,price,unit,sub,fee:price-sub,arrive,notes,officer:true,officerName:emp&&emp.name,sign:null};
+  openDoc(doc,{m,mode,q});},
+ poSkip(key){(S.poPrepOff=S.poPrepOff||[]).push(key);save();draw();toast('اتأجّل — هيظهر تاني لو الموقف اتغيّر');},
+ refSign(){let dlg=$('#sign-ref');if(!dlg){dlg=document.createElement('dialog');dlg.id='sign-ref';document.body.appendChild(dlg);}
+  dlg.innerHTML=`<div class="market-kicker">علامة الإمضا التخيّلية</div><h2>اخترع علامة إمضا للعبة</h2><p class=mut>ارسم علامة تخيّلية خاصة باللعبة — <b>مش توقيعك الحقيقي</b>. اللعبة هتقارن اللي بترسمه على كل مستند بالعلامة دي، ولو مش قريبة كفاية هتجرّب تاني. اللعبة ما بتمضيش مكانك أبدًا، والعلامة ملهاش أي قيمة قانونية.</p><canvas id=refsigpad width=320 height=110></canvas><div class="market-review-actions"><button onclick="A('refSignCancel')">رجوع</button><button class="market-main" onclick="A('refSignSave')">احفظ العلامة</button></div>`;
+  dlg.showModal();bindPad('#refsigpad');},
+ refSignSave(){const pad=$('#refsigpad'),dlg=$('#sign-ref');if(!pad||!pad._drawn)return toast('ارسم العلامة الأول');S.refSign=pad.toDataURL('image/png');dlg&&dlg.close();save();draw();if(docView)openDoc(docView.doc,docView.exec);toast('اتحفظت علامة الإمضا — كمّل المستند');},
+ refSignCancel(){const dlg=$('#sign-ref');dlg&&dlg.close();draw();},
+ async logoPick(){const inp=$('#logofile');const f=inp&&inp.files&&inp.files[0];if(!f)return;
+  try{const img=await createImageBitmap(f);const cv=document.createElement('canvas');const sc=Math.min(1,640/Math.max(img.width,img.height));cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);S.logo=cv.toDataURL('image/png');
+   if(!S.emblemCustom){const eh=Math.max(1,Math.round(cv.height*0.55));const ec=document.createElement('canvas');ec.width=cv.width;ec.height=eh;ec.getContext('2d').drawImage(cv,0,0,cv.width,eh,0,0,cv.width,eh);S.emblem=ec.toDataURL('image/png');}
+   save();draw();toast('اتحفظ لوجو الشركة');}catch(e){toast('تعذرت قراءة الصورة');}},
+ async emblemPick(){const inp=$('#emblemfile');const f=inp&&inp.files&&inp.files[0];if(!f)return;
+  try{const img=await createImageBitmap(f);const cv=document.createElement('canvas');const sc=Math.min(1,640/Math.max(img.width,img.height));cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);S.emblem=cv.toDataURL('image/png');S.emblemCustom=true;save();draw();toast('اتحفظ اللوجو المختصر');}catch(e){toast('تعذرت قراءة الصورة');}},
+ async docPng(id){const d=(S.docs||[]).find(x=>x.id===id);if(!d)return;
+  try{const cv=await docCanvas(d);const blob=await new Promise(r=>cv.toBlob(r,'image/png'));if(!blob)throw 0;
+   const file=new File([blob],d.serial+'.png',{type:'image/png'});
+   if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:docTitle(d)+' '+d.serial});}
+   else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=d.serial+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('اتنزّلت صورة المستند');}}catch(e){toast('تعذر تجهيز الصورة');}},
+ docPrint(){const v=docView;if(!v)return;let ps=$('#print-sheet');if(!ps){ps=document.createElement('div');ps.id='print-sheet';document.body.appendChild(ps);}
+  ps.innerHTML=paperHtml(v.doc,false);window.print();},
  hire(r){toast(E.hire(S,r)||'تم التعيين');save();draw();},fire(r){toast(E.fire(S,r)||'تم التسريح (تعويض أسبوعين)');save();draw();},
  train(id){toast(E.trainEmp(S,id)||'✅ تم التدريب');save();draw();},fireEmp(id){toast(E.fireEmp(S,id)||'تم الفصل');save();draw();},
  raise(){toast(E.raiseWages(S)||'علاوة 5% اتطبقت');save();draw();},
@@ -100,7 +161,7 @@ const actions={
  exportSave(){if(!S)return toast('لا يوجد تقدم محفوظ');save();
   try{const blob=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download='company-sim-save-week-'+S.week+'.json';document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('اتنزّل ملف الحفظ، خليه في مكان آمن');}catch(e){toast('تعذر تنزيل الملف');}},
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('اتنزّل ملف الحفظ — بيضم علامة الإمضا والمستندات الموقّعة واللوجو. خليه في مكان آمن ومتشاركوش غير وإنت واثق');}catch(e){toast('تعذر تنزيل الملف');}},
  hqUp(id){const e=E.startUpgrade(S,id);toast(e||('تم: '+E.HQ_B[id].name+' في الطريق لمستوى '+((E.hqLvl(S,id)||0)+1)));save();draw();},
  hqSpeed(){const e=E.speedUpgrade(S);toast(e||'تم التسريع، الترقية بتخلص الأسبوع ده');save();draw();},
  async importSave(){const inp=$('#impfile');const f=inp&&inp.files&&inp.files[0];if(!f)return;
@@ -155,6 +216,8 @@ function wizard(inPanel=false){const P=SECTORS[wiz.sector];const st=wiz.staff||{
  <label>رأس المال</label><div class=row>${P.capital.map((c,i)=>`<button class="chip ${i===wiz.cap?'on':''}" onclick="A('setCap',${i})">${fmt(c)} ج</button>`).join('')}</div>
  <label>الموظفين (الأجر الشهري)</label>${Object.entries(P.roles).map(([r,x])=>`<div class=line><span>${x.name} <small>${fmt(x.wage)} ج</small></span><span class=ctr><button onclick="A('staffDelta','${r}',-1)">−</button><b>${st[r]||0}</b><button onclick="A('staffDelta','${r}',1)">+</button></span></div>`).join('')}
  <div class=sum><div>الموظفين: ${n}</div><div>الأجور الأسبوعية: ${fmt(wage)} ج</div><div>المصاريف الثابتة (إيجار وخلافه): ${fmt(P.overhead)} ج/شهر</div><div>رأس المال بعد التأسيس: ${fmt(cap)} ج</div><div class=warn>${warn}</div></div>
+ <label>هوية الشركة (اختياري)</label><div class=row><button onclick="document.getElementById('wizlogofile').click()">${wiz.logo?'✓ اللوجو الكامل — غيّره':'اللوجو الكامل'}</button><input type=file id=wizlogofile accept="image/*" style="display:none" onchange="A('wizLogo',1)"><button onclick="document.getElementById('wizemblemfile').click()">${wiz.emblem?'✓ اللوجو المختصر — غيّره':'اللوجو المختصر (اختياري)'}</button><input type=file id=wizemblemfile accept="image/*" style="display:none" onchange="A('wizLogo',2)"></div><p class=mut>الكامل يظهر في المقر، والمختصر على أوامر الشراء والشيكات. لو اخترت الكامل بس، هيستخدم في المكانين.</p>
+ <label>علامة الإمضا التخيّلية</label><canvas id=wizsig width=320 height=110 style="background:#fbfcfe;border:1.5px dashed #8a99ad;border-radius:8px;touch-action:none;width:100%;height:110px"></canvas><p class=mut>اخترع علامة خاصة باللعبة — <b>مش توقيعك الحقيقي</b>. اللعبة هتقارن بيها على كل مستند، وما بتمضيش مكانك أبدًا.</p>
  <button class=big onclick="A('found')">أسس الشركة</button></div>`;}
 function top(){const w=E.wageWeek(S);return `<div class=top><div><small>${S.name} · ${SECTORS[S.sector].levelNames[E.level(S)]}</small><b>الأسبوع ${S.week}</b></div><div><small>الكاش</small><b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b></div><div><small>السمعة</small><b>${Math.round(S.rep)}</b></div><div><small>مصروف/أسبوع</small><b>${fmt(w)}</b></div></div>`;}
 const fold=(id,label,html)=>`<details class=card data-fold="${id}"><summary style="cursor:pointer;padding:8px 0"><b>${label}</b></summary>${html}</details>`;
@@ -177,7 +240,7 @@ function savePanel(){return `
  ${fold('groq','سيناريوهات الذكاء الاصطناعي (اختياري)',groqCard())}
  ${UP.isNativeApp()?`<div class=card><h3>🔄 تحديث التطبيق</h3><small class=mut>المثبت عندك دلوقتي: ${buildStamp()}</small><p class="${upd.phase==='error'?'neg':'mut'}">${esc(upd.msg||'التحديث بينقلك لآخر نسخة متاحة مباشرة، من غير تنزيل النسخ اللي فاتتك. تقدمك محفوظ.')}</p>${upd.phase==='available'?'<button class=big onclick="A(\'updGo\')">⬇️ حمّل وثبّت النسخة الجديدة</button>':`<button onclick="A('upd')" ${updateBusy()?'disabled':''}>🔍 فحص التحديثات</button>`}</div>`:''}
  <div class=card><h3>الشركات المحفوظة</h3>${archiveList().map(b=>`<div class=line><span><b>${esc(b.name)}</b><br><small>الأسبوع ${b.week}</small></span><button onclick="A('archive','${b.key}')">افتح</button></div>`).join('')||'<p class=mut>لما تبدأ شركة تانية، الشركة الحالية بتتحفظ هنا.</p>'}</div>
- <div class=card><h3>💾 حفظ واسترجاع التقدم</h3><p class=mut>نزّل نسخة من تقدمك كملف على موبايلك، واسترجعه في أي وقت أو على جهاز تاني.</p><div class=row><button onclick="A('exportSave')">⬇️ تنزيل ملف الحفظ</button><button onclick="document.getElementById('impfile').click()">⬆️ استرجاع من ملف</button></div><input type=file id=impfile accept="application/json,.json" style="display:none" onchange="A('importSave')">
+ <div class=card><h3>💾 حفظ واسترجاع التقدم</h3><p class=mut>نزّل نسخة من تقدمك كملف على موبايلك، واسترجعه في أي وقت أو على جهاز تاني. الملف بيضم علامة الإمضا التخيّلية والمستندات الموقّعة واللوجو.</p><div class=row><button onclick="A('exportSave')">⬇️ تنزيل ملف الحفظ</button><button onclick="document.getElementById('impfile').click()">⬆️ استرجاع من ملف</button></div><input type=file id=impfile accept="application/json,.json" style="display:none" onchange="A('importSave')">
  <h4>النسخ الاحتياطي التلقائي</h4><p class=mut>اللعبة بتحتفظ لوحدها بآخر نسختين احتياطيتين على جهازك كل أسبوع لعب — لو حصلت مشكلة في الحفظ الأساسي ترجع من هنا.</p>${bkList().map(b=>`<div class=line><span>نسخة ${b.tag}: ${esc(b.name)} <small>الأسبوع ${b.week}</small></span><button onclick="A('restoreBk','${b.key}')">استرجاع</button></div>`).join('')||'<p class=mut>لسه مفيش نسخ — هتتعمل تلقائيًا مع أول أسبوع جديد.</p>'}</div>
  <p class=mut style="text-align:center;font-size:12px;margin:10px 0 0">${buildStamp()}</p>`;}
 function govChip(g,price){const G=E.GOVS[g||'giza'];if(!G)return '';const lg=E.logWeekFor({gov:g,price:price||0});return `📍 ${G.name}${G.tier?` · نقل ~${fmt(lg)}/أسبوع · تجهيز ${Math.round(G.mob*100)}% مرة واحدة · ميزانية +${Math.round((G.bud-1)*100)}%`:' · بدون نقل إضافي'}`;}
@@ -204,7 +267,7 @@ function restPanel(){const P=E.pack(S);const w=P.walkin||{seats:0,turns:1,avgChe
  return hint;}
 function specPanel(p,k){const P=E.pack(S);const t=E.typeOf(S,p.type);
  if(k==='eq')return `<div class=card style="margin:6px 0"><h4>🛠 المعدات</h4>${P.equipment.map(q=>{const own=S.equip.includes(q.id);return `<div class=line><span>${q.name} <small>+${Math.round(q.boost*100)}% سرعة · صيانة ${fmt(q.upkeep)}/شهر</small></span>${own?'<b class=ok>مملوكة ✔</b>':`<button onclick="A('equip','${q.id}')">اشتري ${fmt(q.cost)}</button>`}</div>`;}).join('')}<small class=mut>الشراء بيتم بس لما تضغط. المعدة اللي تمتلكها بتظهر في الموقع.</small></div>`;
- if(k==='stock'){const st=t.stages[p.stage];const {sh,price}=E.weeklySupplyQuote(S,p);const ks=Object.keys(sh);return `<div class=card style="margin:6px 0"><h4>📦 المخزن</h4>${Object.entries(st?st[2]:{}).map(([m,q])=>`<div class=line><span>${PRICES.items[m].label}</span><small>متاح ${Math.round(S.inv[m]||0)} ${PRICES.items[m].unit} · مطلوب للمرحلة ${q}</small></div>`).join('')||'<small class=mut>المرحلة دي عمالة بس.</small>'}${ks.length?`<button class=big onclick="A('buyShort',${p.id})">🛒 غطّي نواقص الأسبوع (${fmt(price)} ج.م)</button>`:'<small class=ok>المخزون والتوريدات تكفي للأسبوع ✔</small>'}</div>`;}
+ if(k==='stock'){const st=t.stages[p.stage];const {sh,price,prem}=E.weeklySupplyQuote(S,p);const ks=Object.keys(sh);return `<div class=card style="margin:6px 0"><h4>📦 المخزن</h4>${Object.entries(st?st[2]:{}).map(([m,q])=>`<div class=line><span>${PRICES.items[m].label}</span><small>متاح ${Math.round(S.inv[m]||0)} ${PRICES.items[m].unit} · مطلوب للمرحلة ${q}</small></div>`).join('')||'<small class=mut>المرحلة دي عمالة بس.</small>'}${ks.length?(shortConfirm===p.id?`<div class=dcard-confirm><p>هتشتري الفجوة بس بعد خصم المخزون والتوريدات المتعاقد عليها اللي بتوصل في ميعادها: ${ks.map(m=>PRICES.items[m].label+' '+sh[m]+' '+PRICES.items[m].unit).join('، ')} — الإجمالي <bdi>${fmt(price)}</bdi> ج.م${prem>0?` (منها علاوة الفورية +5% ≈ ${fmt(prem)})`:''}. هيُخصم من الكاش دلوقتي.</p><div class=row><button class=big onclick="A('buyShortGo',${p.id})">أوافق</button><button class="big back" onclick="A('buyShortCancel')">رجوع</button></div></div>`:`<button class=big onclick="A('buyShort',${p.id})">⚡ غطّي نواقص الأسبوع (${fmt(price)} ج.م)</button>${prem>0?`<small class=mut>بيغطّي الفجوة بعد خصم المخزون والتوريدات المتعاقد عليها · منها علاوة الفورية +5% ≈ ${fmt(prem)} على خامات التوريد — اطلبها بدري بالتوريد العادي من غير زيادة.</small>`:''}`):'<small class=ok>المخزون والتوريدات تكفي للأسبوع ✔</small>'}</div>`;}
  if(k==='pay'){const cl=p.claims||[];return `<div class=card style="margin:6px 0"><h4>💰 المستخلصات</h4>${cl.length?cl.map((c,ci)=>`<div class=line><span>${c.name}<br><small>${fmt(c.amt)}</small></span>${c.paid?`<b class=ok>اتحصّل أسبوع ${c.paidWeek} ✔</b>`:`<span><small>متوقع أسبوع ${c.due}</small>${(!c.exp&&c.due>S.week+1)?` <button onclick="A('expedite',${ci})">عجّل (${fmt(E.expediteFee(c))})</button>`:''}</span>`}</div>`).join(''):'<small class=mut>لسه مفيش مستخلصات. كل بند بيخلص بيطلع له مستخلص بيتصرف بعد اعتماد الاستشاري.</small>'}<small class=mut>التعجيل بيقدّم الصرف أسبوع مقابل رسوم 2%، مرة لكل مستخلص.</small></div>`;}
  return '';}
 function elPanel(p){if(S.sector!=='contracting')return restPanel();const els=E.elements(S,p).filter(e=>e.si===p.stage||e.state!=='done'&&e.state!=='notstarted');const cur=els.filter(e=>e.si===p.stage);
@@ -232,7 +295,7 @@ function work(){if(!S.projects.length&&!E.pack(S).walkin)return '<div class=card
  ${p.stage<t.stages.length?(()=>{const pk=E.wbsStage(S,p,p.stage);const tw=t.stages[p.stage][1];return `<details data-fold="wbs-${p.id}-${p.stage}" style="margin:8px 0"><summary style="cursor:pointer;padding:8px 0"><b>تفاصيل حزم الشغل</b></summary><div style="display:flex;flex-direction:column;gap:4px">${pk.map(x=>{const tot=x.share*tw;const pc=Math.min(100,Math.round(x.acc/Math.max(tot,1e-9)*100));const blocked=!x.done&&!x.deps.every(d=>pk[d].done);const foc=p.focus===x.id;
  return `<div class="st ${x.done?'d':blocked?'':'c'}" style="width:100%;min-width:0;text-align:right;${foc?'outline:1px solid #fbbf24':''}"><b>${foc?'⭐ ':''}${x.name}</b><small>${x.done?'✅ خلصت':blocked?'🔒 مستنية: '+x.deps.map(d=>pk[d].name).join('، '):'▶ شغالة · '+pc+'%'}</small><div class=bar style="margin-top:3px"><i style="width:${pc}%"></i></div>${!x.done?`<button class=chip style="margin-top:3px" onclick="A('focus',${x.id})">${foc?'إلغاء التركيز':'⭐ ركّز الطاقم هنا'}</button>`:''}</div>`;}).join('')}</div><small class=mut>الطاقم بيتوزع على الحزم الجاهزة، والحزمة المرتبطة بغيرها بتستناه. التركيز بيدي الحزمة +25% من طاقة الطاقم.</small></details>`;})():''}
  <div class=line><span>احتياج المرحلة (للأسبوع)</span><small>${Object.entries(t.stages[p.stage]?.[2]||{}).map(([m,q])=>PRICES.items[m].label+' '+(Math.round(q/t.stages[p.stage][1]*10)/10)+' '+PRICES.items[m].unit+' (الإجمالي '+q+'، متاح '+Math.round(S.inv[m])+')').join('، ')||'لا خامات — شغل عمالة فقط'}</small></div>
- ${(()=>{const {sh,price}=E.weeklySupplyQuote(S,p);const ks=Object.keys(sh);return ks.length?`<div class=line><span>ناقصك للأسبوع ده</span><b class=neg>${ks.map(m=>PRICES.items[m].label+' '+sh[m]+' '+PRICES.items[m].unit).join('، ')}</b></div><button class=big onclick="A('buyShort',${p.id})">🛒 غطّي نواقص الأسبوع (${fmt(price)} ج.م)</button>`:`<div class=line><span>مخزون وتوريدات الأسبوع</span><b class=ok>تكفي للأسبوع ده ✅</b></div>`;})()}
+ ${(()=>{const {sh,price,prem}=E.weeklySupplyQuote(S,p);const ks=Object.keys(sh);return ks.length?`<div class=line><span>ناقصك للأسبوع ده</span><b class=neg>${ks.map(m=>PRICES.items[m].label+' '+sh[m]+' '+PRICES.items[m].unit).join('، ')}</b></div>${shortConfirm===p.id?`<div class=dcard-confirm><p>هتشتري الفجوة بس بعد خصم المخزون والتوريدات المتعاقد عليها اللي بتوصل في ميعادها — الإجمالي <bdi>${fmt(price)}</bdi> ج.م${prem>0?` (منها علاوة الفورية +5% ≈ ${fmt(prem)})`:''}. هيُخصم من الكاش دلوقتي.</p><div class=row><button class=big onclick="A('buyShortGo',${p.id})">أوافق</button><button class="big back" onclick="A('buyShortCancel')">رجوع</button></div></div>`:`<button class=big onclick="A('buyShort',${p.id})">⚡ غطّي نواقص الأسبوع (${fmt(price)} ج.م)</button>${prem>0?`<small class=mut>بيغطّي الفجوة بعد خصم المخزون والتوريدات المتعاقد عليها · منها علاوة الفورية +5% ≈ ${fmt(prem)} على خامات التوريد</small>`:''}`}`:`<div class=line><span>مخزون وتوريدات الأسبوع</span><b class=ok>تكفي للأسبوع ده ✅</b></div>`;})()}
  <div class=line><span>الميزانية</span><b>${fmt(p.price)}</b></div><div class=line><span>اتحصّل لحد الآن</span><b class=ok>${fmt(p.paid)} (${Math.round(p.paid/p.price*100)}%)</b></div><div class=line><span>محتجز ضمان (عند الاستلام)</span><b>${fmt(p.ret)}</b></div>${(()=>{const sch=t.pay||[];let firstOpen=true;const rows=sch.map((it,ci)=>{const[si,frac,nm,pct]=it;const cl=(p.claims||[]).find(c=>c.name===nm);const amt=cl?cl.amt:(p.payAmt?.[ci]??(ci===sch.length-1?Math.round(p.price-p.advance-p.ret-sch.slice(0,-1).reduce((a,x)=>a+x[3]/100*p.price,0)):Math.round(pct/100*p.price)));
  let cls='',st='قادم';
  if(cl&&cl.paid){cls='d';st='✅ اتحصّل أسبوع '+cl.paidWeek;}
@@ -247,44 +310,177 @@ function work(){if(!S.projects.length&&!E.pack(S).walkin)return '<div class=card
  else h+=`<div class=card><h3>تشغيل المطعم</h3><div class=row>${[['tbl','الطاولات'],['oven','الفرن'],['fridge','التلاجة'],['pos','الكاشير'],['staff','الطاقم'],['stock','المخزن'],['door','الواجهة']].map(([k,n])=>`<button onclick="A('selel','${k}')">${n}</button>`).join('')}</div>${elPanel(null)}</div>`;return h;}
 const MAT_IC={steel:IC.ic_rebar,cement:IC.ic_cement,bricks:IC.ic_bricks,sand:IC.ic_sand,finish:IC.ic_paint,agg:IC.ic_blocks};
 const MATERIAL_COLORS={steel:'#90c8ff',cement:'#72e1b9',agg:'#c7b4ff',sand:'#ffd078',form:'#ffad84',bricks:'#ff9ba8',finish:'#f4afe3'};
-const marketKind=(mode,lead)=>mode==='later'?'آجل':mode==='rush'||!lead?'فوري':'توريد';
+const marketKind=(mode,lead)=>mode==='later'?'آجل':mode==='exp'?'مستعجل':mode==='rush'||!lead?'فوري':'توريد';
 function marketRow(m,it,lead,notes,trend,low,rp){
  const btn=(mode,label,extra='')=>`<button type=button class="${mode==='regular'?'market-main':''}" data-mode="${mode}" aria-haspopup="dialog" aria-label="${label}: ${esc(it.label)}" onclick="A('marketReview','${m}','${mode}')">${label}${extra?` <bdi>${extra}</bdi>`:''}</button>`;
  return `<section class="market-row" data-material="${m}" aria-labelledby="mat-${m}" style="--mat:${MATERIAL_COLORS[m]}">
  <div class="market-head"><h4 id="mat-${m}">${MAT_IC[m]?`<img src="${MAT_IC[m]}" alt="">`:''}${esc(it.label)}</h4><div><bdi>${fmt(E.itemPrice(S,m))}</bdi> <small>ج.م. / ${esc(it.unit)}</small></div></div>
  <div class="market-meta"><b>المخزون: <bdi>${fmt(S.inv[m]||0)}</bdi> ${esc(it.unit)}</b>${trend}</div>
  <small class="market-notes">${notes}</small>${low?`<small class="market-low">⚠️ المخزون تحت حد إعادة الطلب (${rp})</small>`:''}
- <div class="market-controls"><label for="q${m}">الكمية <small>(${esc(it.unit)})</small></label><input id="q${m}" inputmode=decimal dir=ltr value="5" autocomplete=off oninput="this.setCustomValidity('')"><div class="market-buttons">${btn('regular',lead?'اطلب':'اشتري')}${btn('later','آجل','+5%')}${lead?btn('rush','فوري','+8%'):''}</div></div></section>`;
+ <div class="market-controls"><label for="q${m}">الكمية <small>(${esc(it.unit)})</small></label><input id="q${m}" inputmode=decimal dir=ltr value="5" autocomplete=off oninput="this.setCustomValidity('')"><div class="market-buttons">${btn('regular',lead?'اطلب':'اشتري')}${lead>=2?btn('exp','مستعجل','+3%'):''}${btn('later','آجل','+5%')}${lead?btn('rush','فوري','+5%'):''}</div></div></section>`;
 }
 let activeMarketOrder=null;
 function reviewMarketOrder(m,mode){
- if(tab!=='market'||S.sector!=='contracting'||!Object.hasOwn(MATERIAL_COLORS,m)||!['regular','later','rush'].includes(mode))return;
+ if(tab!=='market'||S.sector!=='contracting'||!Object.hasOwn(MATERIAL_COLORS,m)||!['regular','exp','later','rush'].includes(mode))return;
  const input=$('#q'+m),d=$('#market-review');if(!input||!d||d.open)return;
  const raw=input.value.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16)).replace('٫','.');
  const q=/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)?Number(raw):NaN;
- const lead=E.MAT_LEAD[m]||0,it=PRICES.items[m],cost=Math.round(E.itemPrice(S,m)*q*(1-E.buyDisc(S,m))*(mode==='rush'?1.08:mode==='later'?1.05:1));
+ const lead=E.MAT_LEAD[m]||0,it=PRICES.items[m],disc=E.buyDisc(S,m),base=E.itemPrice(S,m)*q*(1-disc);
+ const multOf=x=>x==='rush'?1.05:x==='later'?1.05:x==='exp'?1.03:1;
+ const arriveOf=x=>x==='rush'||!lead?S.week:x==='exp'?S.week+Math.ceil(lead/2):S.week+lead;
+ const cost=Math.round(base*multOf(mode));
  if(!Number.isFinite(q)||q<=0||!Number.isSafeInteger(cost)){
    input.setCustomValidity('اكتب كمية صحيحة أكبر من صفر');input.reportValidity();input.focus();return;
  }
  const kind=marketKind(mode,lead);
+ const payDue=x=>x==='later'?S.week+2:null;
+ const arrTxt=x=>x==='rush'||!lead?'دلوقتي':x==='later'?`يوصل أسبوع ${arriveOf(x)} · السداد أسبوع ${payDue(x)}`:'أسبوع '+arriveOf(x);
+ const storeTxt=x=>{const sp=E.storagePreview(S,m,q,arriveOf(x));if(!sp)return 'بدون تخزين';
+  if(!sp.fee)return `المخزن هيبقى ${sp.load}/${sp.cap} — بدون مناولة`;
+  const base=sp.baseFee>0?`المناولة المتوقعة من غير الطلب ~${fmt(sp.baseFee)}/أسبوع، `:'';
+  return `المخزن هيبقى ${sp.load}/${sp.cap} — ${base}والطلب ده بيزوّدها ~${fmt(sp.inc)}/أسبوع (الإجمالي ~${fmt(sp.fee)}/أسبوع)`;};
+ const paths=(!lead?['regular','later']:lead>=2?['regular','exp','later','rush']:['regular','later','rush']);
+ const cmp=paths.map(x=>{const sp=E.storagePreview(S,m,q,arriveOf(x));return `<div style="padding:5px 0;border-top:1px dashed #26314a;font-size:13px;${x===mode?'font-weight:700;color:#7dd3a7':''}"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:nowrap"><span>${marketKind(x,lead)}${multOf(x)>1?' +'+Math.round((multOf(x)-1)*100)+'%':''}</span><span style="text-align:center">${arrTxt(x)}</span><bdi style="white-space:nowrap">${fmt(Math.round(base*multOf(x)))}</bdi></div>${sp&&sp.inc>0?`<small class=neg style="display:block;margin-top:2px">الطلب ده بيزوّد المناولة ~${fmt(sp.inc)}/أسبوع عند الاستلام (مش ضمن سعر الطلب)</small>`:''}</div>`;}).join('');
  d.style.setProperty('--mat',MATERIAL_COLORS[m]);
  d.querySelector('h2').textContent=it.label;
- d.querySelector('[data-summary]').innerHTML=`<div><span>الكمية</span><b><bdi>${q.toLocaleString('en-US',{maximumFractionDigits:20})}</bdi> ${esc(it.unit)}</b></div><div><span>طريقة الشراء</span><b>${kind}${mode==='later'?' (+5%)':mode==='rush'?' (+8%)':''}</b></div><div><span>الاستلام</span><b>${mode==='rush'||!lead?'دلوقتي':'متفق عليه: أسبوع '+(S.week+lead)}</b></div><div><span>${mode==='later'?'قيمة الفاتورة':'الإجمالي'}</span><b><bdi>${fmt(cost)}</bdi> ج.م.</b></div>`;
+ d.querySelector('[data-summary]').innerHTML=`<div><span>الكمية</span><b><bdi>${q.toLocaleString('en-US',{maximumFractionDigits:20})}</bdi> ${esc(it.unit)}</b></div><div><span>طريقة الشراء</span><b>${kind}${multOf(mode)>1?' (+'+Math.round((multOf(mode)-1)*100)+'%)':''}</b></div><div><span>الاستلام</span><b>${mode==='rush'||!lead?'دلوقتي':'متفق عليه: أسبوع '+arriveOf(mode)}</b></div>${mode==='later'?`<div><span>السداد</span><b>فاتورة تُسدد أسبوع ${payDue(mode)}</b></div>`:''}<div><span>${mode==='later'?'قيمة الفاتورة':'الإجمالي المدفوع دلوقتي'}</span><b><bdi>${fmt(cost)}</bdi> ج.م.</b></div><div><span>التخزين عند الاستلام</span><b>${storeTxt(mode)}</b></div><div style="display:block;margin-top:8px;border-top:1px solid #26314a;padding-top:6px"><small class=mut>نفس الكمية بكل الطرق:</small>${cmp}<small class=mut>المناولة تقدير قبل استهلاك الشغل: 1% أسبوعيًا من قيمة الزيادة عن سعة المخزن، بحد أقصى أسبوع أجور، وبتتحسب وقتها — مش جزء من مبلغ الطلب.</small></div>`;
  activeMarketOrder={m,mode,q};d.showModal();
 }
 function confirmMarketOrder(){
  const d=$('#market-review');if(!d?.open||!activeMarketOrder)return;
  const {m,mode,q}=activeMarketOrder;
  activeMarketOrder=null;d.close();
- const e=(mode==='rush'?E.buyNow:mode==='later'?E.buyDeferred:E.buy)(S,m,q);
- if(e){toast(e);return;}
- const values=Object.fromEntries(E.pack(S).materials.map(k=>[k,$('#q'+k).value]));
- const y=window.scrollY;save();draw();
- for(const [k,v] of Object.entries(values))$('#q'+k).value=v;
- document.querySelector(`[data-material="${m}"] [data-mode="${mode}"]`)?.focus({preventScroll:true});window.scrollTo(0,y);
- toast('تم طلب '+PRICES.items[m].label+' · '+marketKind(mode,E.MAT_LEAD[m]||0));
+ const lead=E.MAT_LEAD[m]||0;
+ const disc=E.buyDisc(S,m),unit=Math.round(E.itemPrice(S,m)*(1-disc)),sub=unit*q;
+ const price=Math.round(E.itemPrice(S,m)*q*(1-disc)*(mode==='rush'?1.05:mode==='later'?1.05:mode==='exp'?1.03:1));
+ const arrive=mode==='rush'||!lead?S.week:mode==='exp'?S.week+Math.ceil(lead/2):S.week+lead;
+ const sp=E.storagePreview(S,m,q,arrive);
+ const notes=(sp?sp.fee?`المخزن عند الاستلام المتوقع ${sp.load}/${sp.cap} — مناولة مقدّرة ~${fmt(sp.fee)} ج.م/أسبوع (بتتحسب وقتها، مش ضمن الإجمالي).`:`المخزن عند الاستلام المتوقع ${sp.load}/${sp.cap} — بدون مناولة.`:'بدون تخزين.')+` سعر الوحدة وفق السعر المنشور ${PRICES.asOf}.`;
+ const doc={id:'dp'+Date.now(),kind:'po',serial:docSeq('po'),week:S.week,mat:m,qty:q,mode,price,unit,sub,fee:price-sub,arrive,notes,sign:null};
+ openDoc(doc,{m,mode,q});
 }
 function marketReviewDialog(){return `<dialog id="market-review" aria-labelledby="market-review-label"><div class="market-kicker">راجع طلبك</div><h2 id="market-review-label"></h2><div class="market-summary" data-summary></div><form method="dialog" class="market-review-actions"><button autofocus value="cancel">رجوع</button><button class="market-main" type=button onclick="A('marketConfirm')">تأكيد الطلب</button></form></dialog>`;}
+// ===== أرشيف الشركة: مستندات موقّعة باليد (معاينة) =====
+function docSeq(k){S.docSeq=(S.docSeq||0)+1;return (k==='po'?'أش-':'مـ-')+S.week+'-'+S.docSeq;}
+const docTitle=d=>d.kind==='po'?'أمر شراء':'مستخلص اعتماد';
+function docRows(d){return d.kind==='po'?[['الخامة',PRICES.items[d.mat].label],['الكمية',d.qty+' '+PRICES.items[d.mat].unit],['طريقة الشراء',marketKind(d.mode,E.MAT_LEAD[d.mat]||0)],['الإجمالي',fmt(d.price)+' ج.م'],['الاستلام',d.mode==='rush'||!E.MAT_LEAD[d.mat]?'فوري':'أسبوع '+d.arrive]]:[['المشروع',d.project],['العميل',d.client],['البند',d.item],['القيمة',fmt(d.amt)+' ج.م'],['التحصيل','أسبوع '+d.paidWeek]];}
+const chkBox=on=>`<span class=chk>${on?'✓':''}</span>`;
+function paperHtml(d,forSign){const isPO=d.kind==='po',lead=isPO?(E.MAT_LEAD[d.mat]||0):0;
+ const sub=d.sub!=null?d.sub:d.price,fee=d.fee!=null?d.fee:0,unit=d.unit!=null?d.unit:(d.qty?Math.round(sub/d.qty):sub);
+ const feeLabel=d.mode==='later'?'مصاريف الدفع الآجل (+5%)':d.mode==='expdef'?'مصاريف التوريد العاجل والدفع الآجل (+3% +5%)':d.mode==='exp'?'مصاريف التوريد العاجل (+3%)':d.mode==='rush'?'مصاريف التوريد الفوري (+5%)':'';
+ const sig=d.sign?`<img src="${d.sign}" class=paper-signimg alt="التوقيع"><small>وقّعها المدير العام بإيده · أسبوع ${d.week}</small>`:forSign?(S.refSign?'<canvas id="sigpad" width="300" height="92"></canvas><small style="color:#8a99ad">امضِ بإصبعك فوق المربع</small>':'<small class=neg>عيّن علامة الإمضا التخيّلية الأول — اللعبة هتقارن بيها على كل مستند.</small><br><button onclick="A(\'refSign\')" style="margin-top:6px">ارسم علامة الإمضا</button>'):'<small class=neg>غير موقّع بعد</small>';
+ const logoImg=(S.emblem||S.logo)?`<img src="${S.emblem||S.logo}" alt="">`:'';
+ let body='';
+ if(isPO){const it=PRICES.items[d.mat];
+  const del=[`<div>${chkBox(!d.mode||d.mode==='regular'||d.mode==='later')} عادي${lead?' — يوصل أسبوع '+(d.week+lead):' — توريد فوري'}</div>`];
+  if(lead>=2)del.push(`<div>${chkBox(d.mode==='exp'||d.mode==='expdef')} عاجل (+3%) — يوصل أسبوع ${d.week+Math.ceil(lead/2)}</div>`);
+  if(lead)del.push(`<div>${chkBox(d.mode==='rush')} فوري (+5%) — تسليم فوري</div>`);
+  body=`<div class=paper-supp>إلى السادة / <b>مورد مواد البناء المعتمد</b> — برجاء توريد الأصناف التالية طبقًا للشروط أدناه</div>
+  <table class=paper-tbl><tr><th>م</th><th>البيان</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr>
+  <tr><td>1</td><td class=desc>${esc(it.label)}</td><td>${esc(it.unit)}</td><td>${fmt(d.qty)}</td><td>${fmt(unit)}</td><td>${fmt(sub)}</td></tr>
+  ${fee>0?`<tr class=fee><td colspan="5">${feeLabel}</td><td>${fmt(fee)}</td></tr>`:''}
+  <tr class=total><td colspan="5">الإجمالي المستحق (ج.م)</td><td>${fmt(d.price)}</td></tr></table>
+  <div class=paper-terms><div><b>شروط الدفع</b><div>${chkBox(d.mode!=='later'&&d.mode!=='expdef')} فوري عند الاستلام</div><div>${chkBox(d.mode==='later'||d.mode==='expdef')} آجل — فاتورة تُسدد أسبوع ${d.week+2}</div></div><div><b>شروط التوريد</b>${del.join('')}</div></div>
+  ${d.notes?`<div class=paper-note>ملاحظات: ${esc(d.notes)}</div>`:''}`;
+ }else{
+  body=`<table class=paper-tbl>${docRows(d).map(r=>`<tr><td class=desc>${esc(r[0])}</td><td colspan="5">${esc(String(r[1]))}</td></tr>`).join('')}</table>`;
+ }
+ return `<div class=paper><div class=paper-brandbar></div><div class=paper-lh>${logoImg}<div class=co><b>${esc(S.name)}</b><small>${S.sector==='contracting'?'للمقاولات والتوريدات العمومية':'للخدمات والتوريدات'}</small></div></div>
+ <div class=paper-title><b>${docTitle(d)}</b><span>رقم: <b>${d.serial}</b> · التاريخ: أسبوع ${d.week} · الصفحة 1/1</span></div>
+ ${body}
+ <div class=paper-sig><div class=officer>إعداد: ${d.officer?'مسؤول المشتريات':isPO?'إدارة المشتريات':'الإدارة المالية'}<br><span>${d.officer?(d.officerName||'مسؤول المشتريات')+' — على تقرير مهندس الموقع':isPO?'مسؤول المشتريات':'مسؤول الحسابات'}</span></div><div class=who>اعتماد المدير العام — التوقيع<br>${sig}</div></div>
+ <small class=paper-foot>${esc(S.name)} — مستند داخلي في لعبة Contractor Empire: Egypt · اعتماد تخيّلي جوّه اللعبة، ليس مستندًا قانونيًا</small></div>`;}
+function syncClaimDocs(){const docs=S.docs=S.docs||[];for(const p of [...S.projects,...(S.done||[])])for(const c of (p.claims||[])){if(c.paid&&!c.docId){let pn='مشروع';try{pn=E.typeOf(S,p.type).name;}catch(e){}const d={id:'dc'+docs.length+'-'+(c.paidWeek||S.week),kind:'claim',serial:docSeq('claim'),week:c.paidWeek||S.week,project:pn,client:p.client||'',item:c.name,amt:c.amt,paidWeek:c.paidWeek,sign:null};docs.unshift(d);c.docId=d.id;}}}
+function sigScore(a,b){return Promise.all([a,b].map(src=>new Promise(res=>{const img=new Image();img.onload=()=>res(img);img.onerror=()=>res(null);img.src=src;}))).then(([ia,ib])=>{
+ if(!ia||!ib)return 0;const W=96,H=36;
+ const ink=img=>{const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(img,0,0,W,H);const d=x.getImageData(0,0,W,H).data;const m=new Uint8Array(W*H);for(let i=0;i<W*H;i++)m[i]=(d[i*4]+d[i*4+1]+d[i*4+2])<600?1:0;return m;};
+ const dil=m=>{const o=new Uint8Array(m);for(let y=1;y<H-1;y++)for(let xx=1;xx<W-1;xx++)if(m[y*W+xx]){o[y*W+xx-1]=o[y*W+xx+1]=1;o[(y-1)*W+xx]=1;o[(y+1)*W+xx]=1;}return o;};
+ const A=ink(ia),B=ink(ib),A2=dil(A),B2=dil(B);let cA=0,cB=0,mAB=0,mBA=0;
+ for(let i=0;i<W*H;i++){if(A[i]){cA++;if(B2[i])mAB++;}if(B[i]){cB++;if(A2[i])mBA++;}}
+ if(!cA||!cB)return 0;return (mAB/cA+mBA/cB)/2;});}
+function bindPad(sel){const c=$(sel||'#sigpad');if(!c)return;const x=c.getContext('2d');x.strokeStyle='#132033';x.lineWidth=2.4;x.lineCap='round';let on=false;
+ const pos=e=>{const r=c.getBoundingClientRect();return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height];};
+ c.addEventListener('pointerdown',e=>{on=true;c._drawn=1;const ab=$('#doc-approve');if(ab){ab.disabled=false;ab.textContent='اعتمد';}try{c.setPointerCapture(e.pointerId);}catch(_){}const[a,b]=pos(e);x.beginPath();x.moveTo(a,b);e.preventDefault();});
+ c.addEventListener('pointermove',e=>{if(!on)return;const[a,b]=pos(e);x.lineTo(a,b);x.stroke();e.preventDefault();});
+ c.addEventListener('pointerup',()=>{on=false;if(c.id==='wizsig')wiz.refSign=c.toDataURL('image/png');});}
+function openDoc(doc,exec){docView={doc,exec};let dlg=$('#doc-view');
+ if(!dlg){dlg=document.createElement('dialog');dlg.id='doc-view';document.body.appendChild(dlg);}
+ dlg.innerHTML=`<div class="market-kicker">${exec?'راجع المستند وامضِه قبل التنفيذ':'مستند من الأرشيف'}</div><h2>${docTitle(doc)} ${doc.serial}</h2>${paperHtml(doc,!doc.sign)}<div class="market-review-actions" ${doc.sign?'style="grid-template-columns:1fr 1fr 1fr"':''}><button onclick="A('docCancel')">رجوع</button>${doc.sign?`<button onclick="A('docPng','${doc.id}')">صورة PNG</button><button class="market-main" onclick="A('docPrint')">طباعة / PDF</button>`:`<button class="market-main" id="doc-approve" disabled onclick="A('docGo')">اعتمد بعد التوقيع</button>`}</div>`;
+ if(!dlg.open)dlg.showModal();bindPad();}
+async function docCanvas(d){const cv=document.createElement('canvas');cv.width=800;cv.height=1240;const x=cv.getContext('2d');
+ x.fillStyle='#fff';x.fillRect(0,0,800,1240);x.direction='rtl';
+ const NV='#22303a',TL='#0e8f8f',GD='#c9a227',MUT='#56708c',LN='#c9d4e2';
+ const grd=x.createLinearGradient(0,0,800,0);grd.addColorStop(0,TL);grd.addColorStop(1,NV);x.fillStyle=grd;x.fillRect(0,0,800,10);
+ const loadImg=src=>new Promise(res=>{const img=new Image();img.onload=()=>res(img);img.onerror=()=>res(null);img.src=src;});
+ x.textAlign='left';x.fillStyle=NV;x.font='bold 30px system-ui';x.fillText(S.name,36,70);
+ x.font='16px system-ui';x.fillStyle=MUT;x.fillText(S.sector==='contracting'?'للمقاولات والتوريدات العمومية':'للخدمات والتوريدات',36,96);
+ const emblem=S.emblem||S.logo;
+ if(emblem){const img=await loadImg(emblem);if(img){const h=84,w=Math.min(210,img.width/img.height*h);x.drawImage(img,764-w,26,w,h);}}
+ x.fillStyle='#f0f6f6';x.fillRect(0,138,800,44);x.strokeStyle=NV;x.lineWidth=2;
+ x.beginPath();x.moveTo(0,139);x.lineTo(800,139);x.moveTo(0,181);x.lineTo(800,181);x.stroke();
+ x.textAlign='right';x.fillStyle=NV;x.font='bold 24px system-ui';x.fillText(docTitle(d),764,168);
+ x.textAlign='left';x.font='15px system-ui';x.fillStyle=MUT;x.fillText('رقم: '+d.serial+' · التاريخ: أسبوع '+d.week+' · الصفحة 1/1',36,168);
+ let y=206;
+ const wrap=(t,font,maxW)=>{x.font=font;const words=String(t).split(/\s+/),lines=[];let cur='';for(const w of words){const try_=cur?cur+' '+w:w;if(x.measureText(try_).width>maxW&&cur){lines.push(cur);cur=w;}else cur=try_;}if(cur)lines.push(cur);return lines;};
+ const isPO=d.kind==='po';
+ if(isPO){const it=PRICES.items[d.mat],lead=E.MAT_LEAD[d.mat]||0;
+  const sub=d.sub!=null?d.sub:d.price,fee=d.fee!=null?d.fee:0,unit=d.unit!=null?d.unit:Math.round(sub/d.qty);
+  x.textAlign='right';x.font='16px system-ui';x.fillStyle=MUT;
+  const sup=wrap('إلى السادة / مورد مواد البناء المعتمد — برجاء توريد الأصناف التالية طبقًا للشروط أدناه','16px system-ui',720);
+  for(const ln of sup){x.fillText(ln,764,y);y+=22;}
+  y+=8;
+  const cols=[[36,'م',c=>c],[296,'البيان',null],[64,'الوحدة',null],[76,'الكمية',null],[108,'سعر الوحدة',null],[140,'الإجمالي',null]];
+  let cx=760;const XR=[];for(const[w]of cols){XR.push(cx);cx-=w;}XR.push(cx);
+  const rowH=32,headH=30;
+  const cell=(ri,ci,txt,align,font,fill)=>{const xr=XR[ci],xl=XR[ci+1];const ty=headH+ri*rowH+y;x.font=font;x.fillStyle=fill;x.textAlign=align==='r'?'right':align==='l'?'left':'center';const px=align==='r'?xr-7:align==='l'?xl+7:(xr+xl)/2;x.fillText(String(txt),px,ty+rowH/2+5);};
+  const grid=(rows)=>{const hh=headH+rows*rowH;x.strokeStyle=LN;x.lineWidth=1;x.strokeRect(40,y,720,hh);for(let i=1;i<cols.length;i++){x.beginPath();x.moveTo(XR[i],y);x.lineTo(XR[i],y+hh);x.stroke();}for(let r=0;r<=rows;r++){x.beginPath();x.moveTo(40,y+headH+(r-1)*rowH+ (r===0?0:0));if(r===0){x.moveTo(40,y+headH);x.lineTo(760,y+headH);}else{x.moveTo(40,y+headH+(r-1)*rowH);x.lineTo(760,y+headH+(r-1)*rowH);}x.stroke();}};
+  const rowsN=fee>0?3:2;
+  x.fillStyle=NV;x.fillRect(40,y,720,headH);
+  cols.forEach((c,i)=>{const xr=XR[i],xl=XR[i+1];x.font='bold 15px system-ui';x.fillStyle='#fff';x.textAlign='center';x.fillText(c[1],(xr+xl)/2,y+headH/2+5);});
+  grid(rowsN);
+  cell(0,0,'1','c','15px system-ui',NV);cell(0,1,it.label,'r','15px system-ui',NV);cell(0,2,it.unit,'c','15px system-ui',NV);cell(0,3,fmt(d.qty),'c','15px system-ui',NV);cell(0,4,fmt(unit),'c','15px system-ui',NV);cell(0,5,fmt(sub),'c','15px system-ui',NV);
+  let ri=1;
+  if(fee>0){x.fillStyle='#f6f9f9';x.fillRect(41,y+headH+ri*rowH+1,718,rowH-2);
+   const feeLabel=d.mode==='later'?'مصاريف الدفع الآجل (+5%)':d.mode==='expdef'?'مصاريف التوريد العاجل والدفع الآجل (+3% +5%)':d.mode==='exp'?'مصاريف التوريد العاجل (+3%)':'مصاريف التوريد الفوري (+5%)';
+   x.font='15px system-ui';x.fillStyle=MUT;x.textAlign='left';x.fillText(feeLabel,187,y+headH+ri*rowH+rowH/2+5);
+   x.fillStyle=NV;x.textAlign='center';x.fillText(fmt(fee),(XR[5]+XR[6])/2,y+headH+ri*rowH+rowH/2+5);ri++;}
+  x.fillStyle='#eaf3f3';x.fillRect(41,y+headH+ri*rowH+1,718,rowH-2);
+  x.font='bold 16px system-ui';x.fillStyle=NV;x.textAlign='left';x.fillText('الإجمالي المستحق (ج.م)',187,y+headH+ri*rowH+rowH/2+5);
+  x.textAlign='center';x.fillText(fmt(d.price),(XR[5]+XR[6])/2,y+headH+ri*rowH+rowH/2+5);
+  y+=headH+rowsN*rowH+18;
+  // terms boxes
+  const boxH=lead>=2?104:82;
+  const box=(xl,xr,title,lines)=>{x.strokeStyle=LN;x.lineWidth=1.2;x.beginPath();x.roundRect(xl,y,xr-xl,boxH,6);x.stroke();
+   x.textAlign='right';x.font='bold 15px system-ui';x.fillStyle=NV;x.fillText(title,xr-10,y+22);
+   x.font='14px system-ui';lines.forEach((ln,i)=>{const ly=y+46+i*22;const on=ln[0];x.strokeStyle=NV;x.lineWidth=1.4;x.strokeRect(xr-24,ly-10,11,11);if(on){x.fillStyle=TL;x.font='bold 12px system-ui';x.textAlign='center';x.fillText('✓',xr-18.5,ly);x.font='14px system-ui';}x.fillStyle=NV;x.textAlign='right';x.fillText(ln[1],xr-32,ly);});};
+  box(404,764,'شروط الدفع',[[d.mode!=='later'&&d.mode!=='expdef','فوري عند الاستلام'],[d.mode==='later'||d.mode==='expdef','آجل — فاتورة تُسدد أسبوع '+(d.week+2)]]);
+  const del=[[!d.mode||d.mode==='regular'||d.mode==='later','عادي'+(lead?' — يوصل أسبوع '+(d.week+lead):' — توريد فوري')]];
+  if(lead>=2)del.push([d.mode==='exp'||d.mode==='expdef','عاجل (+3%) — يوصل أسبوع '+(d.week+Math.ceil(lead/2))]);
+  if(lead)del.push([d.mode==='rush','فوري (+5%) — تسليم فوري']);
+  box(40,388,'شروط التوريد',del);
+  y+=boxH+16;
+  if(d.notes){x.textAlign='right';x.font='14px system-ui';x.fillStyle=MUT;for(const ln of wrap('ملاحظات: '+d.notes,'14px system-ui',720).slice(0,3)){x.fillText(ln,764,y);y+=20;}y+=6;}
+ }else{
+  x.font='17px system-ui';
+  for(const [k,v] of docRows(d)){x.textAlign='right';x.fillStyle=MUT;x.fillText(k,764,y);x.fillStyle=NV;x.fillText(String(v),520,y);y+=40;}
+  y+=10;
+ }
+ // signature area
+ x.strokeStyle='#dbe3ee';x.lineWidth=1;x.beginPath();x.moveTo(40,y);x.lineTo(760,y);x.stroke();y+=26;
+ x.textAlign='center';x.font='14px system-ui';x.fillStyle=MUT;
+ x.fillText(d.officer?'إعداد: مسؤول المشتريات':isPO?'إعداد: إدارة المشتريات':'إعداد: الإدارة المالية',582,y);
+ x.strokeStyle='#8a99ad';x.setLineDash([2,3]);x.beginPath();x.moveTo(502,y+34);x.lineTo(662,y+34);x.stroke();x.setLineDash([]);
+ x.fillStyle=MUT;x.fillText(d.officer?(d.officerName||'مسؤول المشتريات'):isPO?'مسؤول المشتريات':'مسؤول الحسابات',582,y+52);
+ x.fillText('اعتماد المدير العام — التوقيع',220,y);
+ if(d.sign){const img=await loadImg(d.sign);x.strokeStyle=LN;x.lineWidth=1;x.strokeRect(90,y+14,260,92);if(img)x.drawImage(img,94,y+18,252,84);
+  x.fillStyle=MUT;x.fillText('وقّعها المدير العام بإيده · أسبوع '+d.week,220,y+126);}
+ y=1204;
+ x.strokeStyle=GD;x.lineWidth=3;x.beginPath();x.moveTo(0,y);x.lineTo(800,y);x.stroke();
+ x.fillStyle='#f6f9f9';x.fillRect(0,y+2,800,1240-y-2);
+ x.textAlign='center';x.font='13px system-ui';x.fillStyle='#8a99ad';
+ x.fillText(S.name+' — مستند داخلي في لعبة Contractor Empire: Egypt · اعتماد تخيّلي جوّه اللعبة، ليس مستندًا قانونيًا',400,y+24);
+ return cv;}
+function archiveCard(){syncClaimDocs();const docs=S.docs||[];return `<div class=card><h3>📁 أرشيف الشركة</h3>${S.logo?`<div class=line><span>لوجو الشركة</span><img src="${S.logo}" style="width:44px;height:44px;border-radius:8px;background:#fff;object-fit:contain"></div>`:''}<div class=row><button onclick="document.getElementById('logofile').click()">${S.logo?'غيّر اللوجو الكامل':'أضف اللوجو الكامل'}</button><input type=file id=logofile accept="image/*" style="display:none" onchange="A('logoPick')"><button onclick="document.getElementById('emblemfile').click()">${S.emblemCustom?'غيّر اللوجو المختصر':'لوجو مختصر (اختياري)'}</button><input type=file id=emblemfile accept="image/*" style="display:none" onchange="A('emblemPick')"></div><div class=line><span>علامة الإمضا التخيّلية</span>${S.refSign?`<img src="${S.refSign}" style="width:72px;height:27px;border-radius:6px;background:#fff;object-fit:contain">`:''}<button onclick="A('refSign')">${S.refSign?'غيّر علامة الإمضا':'ارسم علامة الإمضا'}</button></div>${docs.length?docs.slice(0,20).map(d=>`<div class=line><span>${d.kind==='po'?'أمر شراء':'مستخلص'} <small>${d.serial} · أسبوع ${d.week}</small><br><small>${d.kind==='po'?PRICES.items[d.mat].label+' ×'+d.qty:esc(d.item)}</small></span><b>${fmt(d.kind==='po'?d.price:d.amt)}</b><small>${d.sign?'<b class=ok>موقّع</b>':'<b class=warn>يحتاج توقيع</b>'}</small><button onclick="A('docOpen','${d.id}')">افتح</button></div>`).join(''):'<p class=mut>أول أمر شراء أو مستخلص هيظهر هنا. راجع المستند، امضِه بإصبعك، وبعد «اعتمد» بيتحفظ موقّع في الأرشيف.</p>'}<small class=mut>التوقيع اعتماد جوّه اللعبة بس — مش توقيع قانوني، والمستندات واللوجو بيفضلوا على جهازك جوّه ملف الحفظ.</small></div>`;}
 function forecastCard(){const F=E.materialForecast(S,3);if(!F)return '';
  const wkList=ps=>ps.map(p=>'أسبوع '+p.week).join(' و');
  const late=[],order=[];
@@ -293,7 +489,7 @@ function forecastCard(){const F=E.materialForecast(S,3);if(!F)return '';
   if(tooLate.length)late.push({r,qty:tooLate.reduce((a,p)=>a+p.short,0),weeks:wkList(tooLate)});
   if(onTime.length&&r.lead)order.push({r,qty:onTime.reduce((a,p)=>a+p.short,0),weeks:wkList(onTime),arrive:S.week+r.lead});}
  const item=x=>{const it=PRICES.items[x.r.id];return `${esc(it.label)} ×<bdi>${planQty(x.qty,true)}</bdi> ${esc(it.unit)} <small>(${x.weeks})</small>`;};
- const guidance=(late.length||order.length)?`${order.length?`<p style="color:#7dd3a7">⚡ اطلب دلوقتي بالتوريد العادي عشان يلحق في ميعاده: ${order.map(x=>item(x)+` <small>(يوصل أسبوع ${x.arrive})</small>`).join(' · ')}</p>`:''}${late.length?`<p style="color:#f08e83">⛔ مش هيلحق بالتوريد العادي: ${late.map(item).join(' · ')} — التغطية بالشراء الفوري +8% وإلا الشغل ممكن يقف.</p>`:''}`:`<p class=ok>✓ المخزون والتوريدات المتعاقد عليها بتغطي الـ٣ أسابيع الجاية.</p>`;
+ const guidance=(late.length||order.length)?`${order.length?`<p style="color:#7dd3a7">⚡ اطلب دلوقتي بالتوريد العادي عشان يلحق في ميعاده: ${order.map(x=>item(x)+` <small>(يوصل أسبوع ${x.arrive})</small>`).join(' · ')}</p>`:''}${late.length?`<p style="color:#f08e83">⛔ مش هيلحق بالتوريد العادي: ${late.map(item).join(' · ')} — التغطية بالشراء الفوري +5% وإلا الشغل ممكن يقف.</p>`:''}`:`<p class=ok>✓ المخزون والتوريدات المتعاقد عليها بتغطي الـ٣ أسابيع الجاية.</p>`;
  const wkHtml=F.weeks.map((w,i)=>{
   const rows=F.rows.filter(r=>r.per[i].need>1e-7||r.per[i].inc>1e-7);
   if(!rows.length)return `<div class=material-title><b>أسبوع ${w}${i===0?' · الحالي':''}</b><strong class=ok>مفيش احتياج مقرر</strong></div>`;
@@ -302,11 +498,21 @@ function forecastCard(){const F=E.materialForecast(S,3);if(!F)return '';
    const stock=i===0?`بالمخزن: <bdi>${planQty(p.open)}</bdi>`:`رصيد متوقع أوله: <bdi>${planQty(p.open)}</bdi>`;
    return `<div class=material-row style="border-inline-start:4px solid ${col};padding-inline-start:7px"><b style="color:${col}">${esc(label)} <small>(${esc(unit)})</small></b><div><small>${stock} · مطلوب: <bdi>${planQty(p.need,true)}</bdi>${p.inc>1e-7?` · توريد متوقع: <bdi>${planQty(p.inc)}</bdi>`:''}</small><strong style="color:${short?'#f87171':'#4ade80'}">${short?`⚠ عجز <bdi>${planQty(p.short,true)}</bdi>`:'✓ كفاية'}</strong></div></div>`;}).join('')}</div>`;}).join('');
  return `<div class=card data-forecast><h3>📋 خطة الخامات — ٣ أسابيع قدام</h3>${guidance}${wkHtml}<small class=mut>تقدير للشغل المقرر في المواقع الحالية بطاقمك الحالي، وبيفترض اعتماد الصب في وقته ووصول التوريدات في ميعادها المتعاقد عليه. الطلب العادي بيتحسب في شغل أسبوع الوصول نفسه (أسبوع لمعظم الخامات، أسبوعين للحديد) — لو المورد اتأخر، الشغل ممكن يقف ومواعيد الاحتياج تتغير. مبيحسبش مشاريع جديدة ممكن تكسبها ولا أحداث مفاجئة — راجع الخطة كل أسبوع. الشراء بيفضل بإيدك من تحت.</small></div>`;}
-function market(){const ph=E.phases[S.market.phase];const P=E.pack(S);return `<div class=card><h3>حالة السوق: ${ph.name}</h3><p>${ph.why}</p><small>باقي حوالي ${S.market.left} أسبوع</small><br><small class=mut>الأسعار بتتحرك أسبوعيًا مع العرض والطلب والموسم (مواد البناء بترفع في مواسم التشيد، والخامات الغذائية في الصيف) — الشراء وقت الهبوط بيوفّر.</small></div>${S.sector==='contracting'?forecastCard():''}<div class=card><h3>الأسعار والشراء</h3>${(Date.now()-new Date(PRICES.asOf).getTime())>13*864e5?'<p class=neg>⚠️ الأسعار أقدم من أسبوعين — تحتاج تحديث.</p>':''}<p class=mut>أسعار بتاريخ ${PRICES.asOf}. الأسعار الأساسية من مصادر منشورة (الضغط على التاريخ يفتح المصدر)، والمعلَّم بـ«تقدير» لسه ملوش مصدر.</p>${S.sector==='contracting'?marketReviewDialog():''}${P.materials.map(m=>{const it=PRICES.items[m];const lead=E.MAT_LEAD[m]||0;const inc=(S.orders||[]).filter(o=>o.mat===m);const incTxt=inc.length?inc.map(o=>'واصلة '+o.qty+(o.late?' ⚠️ متأخرة عن المتفق عليه':' — تسليم متعاقد عليه أسبوع '+(o.due||o.arrive))).join(' · '):'';const rp=lead?E.reorderPoint(S,m):0;const low=lead&&rp>0&&(S.inv[m]||0)+inc.reduce((a,o)=>a+o.qty,0)<rp;
+function officerCard(){
+ if(S.sector!=='contracting')return '';
+ if(!(S.staff&&S.staff.proc>0))return `<div class=card><h3>📋 مسؤول المشتريات</h3><p class=mut>عيّن مسؤول مشتريات من «الطاقم» — وهو هيراجع تقارير الموقع والمخزون ويجهّزلك أوامر الشراء جاهزة للإمضة. القرار دايمًا ليك.</p></div>`;
+ const hid=S.poPrepOff||[];
+ const sug=E.officerScan(S).filter(x=>!hid.includes(x.mat+':'+x.needWk));
+ if(!sug.length)return '';
+ return `<div class="card" style="border-color:#0e8f8f"><h3>📋 مسؤول المشتريات: ${sug.length===1?'أمر شراء جاهز للتوقيع':sug.length+' أوامر شراء جاهزة للتوقيع'}</h3>${sug.map(x=>{const it=PRICES.items[x.mat];const lead=E.MAT_LEAD[x.mat]||0;
+  const kind=marketKind(x.mode==='expdef'?'exp':x.mode,lead);
+  const payTxt=(x.mode==='later'||x.mode==='expdef')?'دفع آجل — فاتورة تُسدد أسبوع '+(S.week+2):'دفع فوري عند الاستلام';
+  return `<div class=line><span><b>${esc(it.label)} ×${x.qty} ${esc(it.unit)}</b><br><small>تقرير مهندس الموقع: الموقع هيحتاجها أسبوع ${x.needWk} والمخزون والتوريدات الحالية مش هتغطيها (ناقص ${x.short} ${esc(it.unit)}).</small><br><small>اختار: ${kind} · ${payTxt} · <bdi>${fmt(x.price)}</bdi> ج.م</small></span><span style="display:grid;gap:4px;align-content:center"><button onclick="A('poOpen','${x.mat}:${x.needWk}')">راجع ووقّع</button><button class=back onclick="A('poSkip','${x.mat}:${x.needWk}')">أجّله</button></span></div>`;}).join('')}<small class=mut>مسؤول المشتريات بيقترح من تقارير الموقع والمخزون والتوريدات — القرار ليك: راجع ووقّع أو أجّل.</small></div>`;}
+function market(){const ph=E.phases[S.market.phase];const P=E.pack(S);return `<div class=card><h3>حالة السوق: ${ph.name}</h3><p>${ph.why}</p><small>باقي حوالي ${S.market.left} أسبوع</small><br><small class=mut>الأسعار بتتحرك أسبوعيًا مع العرض والطلب والموسم (مواد البناء بترفع في مواسم التشيد، والخامات الغذائية في الصيف) — الشراء وقت الهبوط بيوفّر.</small></div>${officerCard()}${S.sector==='contracting'?forecastCard():''}<div class=card><h3>الأسعار والشراء</h3>${(Date.now()-new Date(PRICES.asOf).getTime())>13*864e5?'<p class=neg>⚠️ الأسعار أقدم من أسبوعين — تحتاج تحديث.</p>':''}<p class=mut>أسعار بتاريخ ${PRICES.asOf}. الأسعار الأساسية من مصادر منشورة (الضغط على التاريخ يفتح المصدر)، والمعلَّم بـ«تقدير» لسه ملوش مصدر.</p>${S.sector==='contracting'?marketReviewDialog():''}${P.materials.map(m=>{const it=PRICES.items[m];const lead=E.MAT_LEAD[m]||0;const inc=(S.orders||[]).filter(o=>o.mat===m);const incTxt=inc.length?inc.map(o=>'واصلة '+o.qty+(o.late?' ⚠️ متأخرة عن المتفق عليه':' — تسليم متعاقد عليه أسبوع '+(o.due||o.arrive))).join(' · '):'';const rp=lead?E.reorderPoint(S,m):0;const low=lead&&rp>0&&(S.inv[m]||0)+inc.reduce((a,o)=>a+o.qty,0)<rp;
  const trend=(()=>{const mi=E.mktInfo(S,m);if(!mi.pct&&!mi.dir)return '';const col=mi.pct>0?'#e0a75a':'#58c77a';return `<small style="color:${col}">${mi.dir>0?'▲':mi.dir<0?'▼':'▬'} ${mi.pct>0?'+':''}${mi.pct}% عن الأساسي</small>`;})();
  const notes=`${it.est?'تقدير':'مصدر: <a style="color:#fbbf24" href="'+it.source+'" target=_blank>'+it.date+'</a>'}${lead?' · توريد متعاقد عليه '+lead+' أسبوع بشرط جزائي':' · توريد فوري'}${lead&&E.supRel(S,m)!==50?' · علاقة المورد '+(E.supRel(S,m)>=65?'قوية 🤝':E.supRel(S,m)<=35?'متوترة':'عادية'):''}${incTxt?' · 📦 '+incTxt:''}`;
  if(S.sector==='contracting')return marketRow(m,it,lead,notes,trend,low,rp);
- return `<div class=line><span>${MAT_IC[m]?`<img src="${MAT_IC[m]}" style="width:30px;height:30px;border-radius:8px;background:#1a2436;vertical-align:middle;margin-left:6px">`:''}${it.label} <small>/${it.unit}</small></span><b>${fmt(E.itemPrice(S,m))}</b>${trend}<small>مخزون ${Math.round(S.inv[m])}</small></div><small class=mut>${notes}</small>${low?`<small class=warn>⚠️ تحت حد إعادة الطلب (${rp}) — اطلب دلوقتي عشان توصل قبل الاحتياج</small>`:''}<div class=row><input id="q${m}" inputmode=numeric value=5><button onclick="A('buy','${m}')" title="${lead?'طلب توريد عادي — يوصل بعد '+lead+' أسبوع':'شراء فوري'}">${lead?'اطلب ('+lead+' أسبوع)':'اشتري'}</button><button onclick="A('buyDef','${m}')" title="${lead?'طلب توريد + فاتورة بزيادة 5% (السداد مش قبل الاستلام)':'استلم الخامة الآن وادفع بعد أسبوعين بزيادة 5%'}">آجل +5%</button>${lead?`<button onclick="A('buyNow','${m}')" title="تستلم فورًا من السوق المحلي بعلاوة 8%">فوري +8%</button>`:''}</div>`;}).join('')}</div><div class=card><h3>📦 عقود التوريد</h3>${(S.orders&&S.orders.length)?S.orders.map((o,i)=>`<div class=line><span>${PRICES.items[o.mat].label} ×${o.qty}</span><small>${o.late?`<b class=neg>متأخر ${o.late} أسبوع عن المتفق عليه (${o.due||o.arrive})</b><br>التسليم أسبوع ${o.arrive} · تعويض ${fmt(o.pen||0)} لصالحك`:'تسليم متفق عليه أسبوع '+(o.due||o.arrive)}</small>${o.placed===S.week?`<button onclick="A('cancelOrd',${i})" title="إلغاء بكامل المبلغ (متاح نفس أسبوع الطلب بس)">إلغاء</button>`:'<small class=mut>اتأكد عند المورد</small>'}</div>`).join(''):'<p class=mut>مفيش عقود توريد حالية. الطلب العادي بيتعقد بميعاد تسليم وشرط جزائي: المورد بيتأخر؟ الغرامة بتتخصم من حسابه لصالحك، وعلاقتك بيه بتتحسن مع كل تسليم في الميعاد فبيلتزم أكتر.</p>'}<small class=mut>الشرط الجزائي: لو المورد فوّت ميعاده، بيتخصم 4% من قيمة العقد وبيتسلّم الطلب الأسبوع اللي بعده. الدفع النقدي له أولوية أعلى من الآجل. التوريد الفوري +8% لو محتاجها النهارده.</small></div>${S.sector==='contracting'?`<div class=card><h3>🏭 إنتاج الخرسانة الجاهزة</h3>${E.hqLvl(S,'plant')>=1?`<p class=mut>كل خلطة = 10 م³ خرسانة من 3.5 طن أسمنت + 7 م³ زلط + 3.5 م³ رمل من مخزونك. طاقة المحطة: ${E.hqLvl(S,'plant')} خلطة/أسبوع (اتصنعت ${S.concWk===S.week?(S.concN||0):0}). الخرسانة الجاهزة بتتصب تلقائيًا في مراحل الهيكل بدل الخامات المنفصلة وبتسرّع الصب 3%.</p><div class=line><span>مخزون الخرسانة</span><b>${Math.round(S.inv.conc||0)} م³</b><button onclick="A('conc')">أنتج خلطة</button></div>`:`<p class=mut>رقّي «محطة الخرسانة» من المقر عشان تصنّع خرسانتك بنفسك من الخامات وتوفّر فرق السوق وتسرّع الصب.</p>`}</div>`:''}<div class=card><h3>🧾 البيع بالأجل</h3>${(S.bills&&S.bills.length)?S.bills.map((b,i)=>`<div class=line><span>${PRICES.items[b.mat].label} ×${b.qty}</span><b>${fmt(b.amt)}</b><small>تُسدد أسبوع ${b.due}</small><button onclick="A('payBill',${i})">سدد الآن</button></div>`).join(''):'<p class=mut>مفيش فواتير آجلة. «آجل +5%»: السداد بعد أسبوعين على الأقل، ومش قبل تسليم شحنة العقد لو اتأخرت.</p>'}<small class=mut>حد البيع بالأجل ${fmt(E.deferCap(S))} · القائم ${fmt(E.billsOut(S))}${S.deferBlock&&S.week<S.deferBlock?' · <b class=neg>موقوف لحد أسبوع '+S.deferBlock+'</b>':''}. التأخير في السداد بيوقف البيع بالأجل 8 أسابيع ويخصم سمعة.</small></div>${fold('outlook','تفاصيل توقع الأسعار والتخزين',stockCard())}<details class=card><summary style="cursor:pointer"><b>الأجور المرجعية (شهري)</b> <small class=mut>— اضغط للاطلاع</small></summary><p class=mut>الحد الأدنى للأجر في القطاع الخاص ${fmt(PRICES.min_wage.monthly)} ج/شهر من مارس 2025 (<a style="color:#fbbf24" href="${PRICES.min_wage.source}" target=_blank>مصدر</a>)، ويصبح 8500 من يناير 2027.</p>${Object.keys(PRICES.wages).map(k=>{const w=PRICES.wages[k];return `<div class=line><span>${w.label}</span><b>${fmt(w.monthly)}</b><small class=mut>${w.est?'تقدير':'مصدر '+w.date}</small></div>`;}).join('')}</details>`;}
+ return `<div class=line><span>${MAT_IC[m]?`<img src="${MAT_IC[m]}" style="width:30px;height:30px;border-radius:8px;background:#1a2436;vertical-align:middle;margin-left:6px">`:''}${it.label} <small>/${it.unit}</small></span><b>${fmt(E.itemPrice(S,m))}</b>${trend}<small>مخزون ${Math.round(S.inv[m])}</small></div><small class=mut>${notes}</small>${low?`<small class=warn>⚠️ تحت حد إعادة الطلب (${rp}) — اطلب دلوقتي عشان توصل قبل الاحتياج</small>`:''}<div class=row><input id="q${m}" inputmode=numeric value=5><button onclick="A('buy','${m}')" title="${lead?'طلب توريد عادي — يوصل بعد '+lead+' أسبوع':'شراء فوري'}">${lead?'اطلب ('+lead+' أسبوع)':'اشتري'}</button><button onclick="A('buyDef','${m}')" title="${lead?'طلب توريد + فاتورة بزيادة 5% (السداد مش قبل الاستلام)':'استلم الخامة الآن وادفع بعد أسبوعين بزيادة 5%'}">آجل +5%</button>${lead>=2?`<button onclick="A('buyExp','${m}')" title="توريد مستعجل — يوصل في نصف مدة التوريد بعلاوة 3%">مستعجل +3%</button>`:''}${lead?`<button onclick="A('buyNow','${m}')" title="تستلم فورًا من السوق المحلي بعلاوة 5%">فوري +5%</button>`:''}</div>`;}).join('')}</div><div class=card><h3>📦 عقود التوريد</h3>${(S.orders&&S.orders.length)?S.orders.map((o,i)=>`<div class=line><span>${PRICES.items[o.mat].label} ×${o.qty}</span><small>${o.late?`<b class=neg>متأخر ${o.late} أسبوع عن المتفق عليه (${o.due||o.arrive})</b><br>التسليم أسبوع ${o.arrive} · تعويض ${fmt(o.pen||0)} لصالحك`:'تسليم متفق عليه أسبوع '+(o.due||o.arrive)}</small>${o.placed===S.week?`<button onclick="A('cancelOrd',${i})" title="إلغاء بكامل المبلغ (متاح نفس أسبوع الطلب بس)">إلغاء</button>`:'<small class=mut>اتأكد عند المورد</small>'}</div>`).join(''):'<p class=mut>مفيش عقود توريد حالية. الطلب العادي بيتعقد بميعاد تسليم وشرط جزائي: المورد بيتأخر؟ الغرامة بتتخصم من حسابه لصالحك، وعلاقتك بيه بتتحسن مع كل تسليم في الميعاد فبيلتزم أكتر.</p>'}<small class=mut>الشرط الجزائي: لو المورد فوّت ميعاده، بيتخصم 4% من قيمة العقد وبيتسلّم الطلب الأسبوع اللي بعده. الدفع النقدي له أولوية أعلى من الآجل. التوريد الفوري +5% لو محتاجها النهارده.</small></div>${S.sector==='contracting'?`<div class=card><h3>🏭 إنتاج الخرسانة الجاهزة</h3>${E.hqLvl(S,'plant')>=1?`<p class=mut>كل خلطة = 10 م³ خرسانة من 3.5 طن أسمنت + 7 م³ زلط + 3.5 م³ رمل من مخزونك. طاقة المحطة: ${E.hqLvl(S,'plant')} خلطة/أسبوع (اتصنعت ${S.concWk===S.week?(S.concN||0):0}). الخرسانة الجاهزة بتتصب تلقائيًا في مراحل الهيكل بدل الخامات المنفصلة وبتسرّع الصب 3%.</p><div class=line><span>مخزون الخرسانة</span><b>${Math.round(S.inv.conc||0)} م³</b><button onclick="A('conc')">أنتج خلطة</button></div>`:`<p class=mut>رقّي «محطة الخرسانة» من المقر عشان تصنّع خرسانتك بنفسك من الخامات وتوفّر فرق السوق وتسرّع الصب.</p>`}</div>`:''}<div class=card><h3>🧾 البيع بالأجل</h3>${(S.bills&&S.bills.length)?S.bills.map((b,i)=>`<div class=line><span>${PRICES.items[b.mat].label} ×${b.qty}</span><b>${fmt(b.amt)}</b><small>تُسدد أسبوع ${b.due}</small><button onclick="A('payBill',${i})">سدد الآن</button></div>`).join(''):'<p class=mut>مفيش فواتير آجلة. «آجل +5%»: السداد بعد أسبوعين على الأقل، ومش قبل تسليم شحنة العقد لو اتأخرت.</p>'}<small class=mut>حد البيع بالأجل ${fmt(E.deferCap(S))} · القائم ${fmt(E.billsOut(S))}${S.deferBlock&&S.week<S.deferBlock?' · <b class=neg>موقوف لحد أسبوع '+S.deferBlock+'</b>':''}. التأخير في السداد بيوقف البيع بالأجل 8 أسابيع ويخصم سمعة.</small></div>${fold('outlook','تفاصيل توقع الأسعار والتخزين',stockCard())}<details class=card><summary style="cursor:pointer"><b>الأجور المرجعية (شهري)</b> <small class=mut>— اضغط للاطلاع</small></summary><p class=mut>الحد الأدنى للأجر في القطاع الخاص ${fmt(PRICES.min_wage.monthly)} ج/شهر من مارس 2025 (<a style="color:#fbbf24" href="${PRICES.min_wage.source}" target=_blank>مصدر</a>)، ويصبح 8500 من يناير 2027.</p>${Object.keys(PRICES.wages).map(k=>{const w=PRICES.wages[k];return `<div class=line><span>${w.label}</span><b>${fmt(w.monthly)}</b><small class=mut>${w.est?'تقدير':'مصدر '+w.date}</small></div>`;}).join('')}</details>`;}
 function staff(){const P=E.pack(S);const m=E.morale(S);const mCol=m<35?'#e05a5a':m<60?'#e0a75a':'#58c77a';
  const sp=E.staffPlan(S);const pct=sp.need>0?Math.round(sp.cap/sp.need*100):null;
  const capCard=`<div class=card><h3>⚡ تغطية الطاقة</h3>${pct!=null?`<div class=bar><i style="width:${Math.min(100,pct)}%;${pct<100?'background:#e0a75a':''}"></i></div><div class=line><span>المطلوب للشغل الحالي ${sp.need.toFixed(1)} طاقة · المتاح ${sp.cap.toFixed(1)}</span><b style="color:${pct<80?'#e05a5a':pct<100?'#e0a75a':'#58c77a'}">${pct}% مغطاة</b></div><small class=mut>زوّد أو قلل الطاقم من تحت وشوف النسبة بتتغير فورًا. التوصية التفصيلية في كرت «توصية الطاقم» تحت في نفس الصفحة.</small>`:`<p class=mut>مفيش عبء شغل حالي — الطاقة ${sp.cap.toFixed(1)} جاهزة لعقد جديد.</p>`}</div>`;
@@ -335,9 +541,9 @@ function fin(){const FS=E.finSummary(S),rk=E.riskLevel(S),ledger=E.ledgerSummary
   const info=E.emergencyInfo(S),claims=E.discountableClaims(S);
   let h=`<div class=card data-emergency><h3>⚡ تمويل فوري جوّه الأسبوع</h3><p class=mut>كاش يوصلك دلوقتي من غير ما تستنى «قدّم أسبوع» — بسعر أعلى من التمويل العادي. التكلفة ظاهرة قبل ما توافق.</p>`;
   if(info.active)h+=`<div class=line><span>تمويل طارئ قائم <small>فائدة 2% أسبوعيًا بتتراكم على الرصيد لحد السداد</small></span><b class=neg>${fmt(info.active)}</b><button onclick="A('emergRepay')" title="يسدد أقصى مبلغ مع إبقاء احتياطي أجور أسبوعين">سداد</button></div>`;
-  else if(emergPreview)h+=`<div class=sum><p>هتستلم <b>${fmt(info.amt)}</b> في كاش دلوقتي، بضمان مستخلصاتك المعلقة.<br>الرسوم <b class=neg>${fmt(info.fee)}</b> (5%) بتتضاف للرصيد، وفائدة <b class=neg>2% أسبوعيًا</b> بتتراكم على الرصيد لحد ما تسدد.<br>الرصيد المستحق من أول يوم: <b>${fmt(info.bal)}</b> — تقدر تسدده في أي وقت من نفس الكارت.</p><div class=row><button class=big onclick="A('emergGo')">أوافق — هات الكاش دلوقتي</button><button class=big onclick="A('emergHide')">رجوع</button></div></div>`;
+  else if(emergPreview)h+=`<div class=sum><p>هتستلم <b>${fmt(info.amt)}</b> في كاش دلوقتي، بضمان مستخلصاتك المعلقة.<br>الرسوم <b class=neg>${fmt(info.fee)}</b> (5%) بتتضاف للرصيد، وفائدة <b class=neg>2% أسبوعيًا</b> بتتراكم على الرصيد لحد ما تسدد.<br>الرصيد المستحق من أول يوم: <b>${fmt(info.bal)}</b> — تقدر تسدده في أي وقت من نفس الكارت.</p><div class=row><button class=big onclick="A('emergGo')">أوافق — هات الكاش دلوقتي</button><button class="big back" onclick="A('emergHide')">رجوع</button></div></div>`;
   else h+=`<div class=line><span>تمويل طارئ بضمان المستخلصات <small>سقفه نص مستحقاتك المعلقة (حد أدنى ${fmt(50000)})</small></span><button onclick="A('emergShow')">اعرف التكلفة قبل ما توافق — ${fmt(info.amt)}</button></div>`;
-  h+=claims.length?`<h4>خصم مستخلص — قبض فوري بتكلفة 8%</h4>`+(info.active?`<p class=mut>المستخلصات مرهونة دلوقتي كضمان للتمويل الطارئ القائم — سدّده الأول وبعدها تقدر تخصم أي مستخلص.</p>`:'')+claims.slice(0,5).map(c=>`<div class=line><span>${esc(c.name)} <small>${esc(c.client)}</small><br><small>مستحق أسبوع ${c.due} · قيمته ${fmt(c.amt)} · تكلفة الخصم ${fmt(c.fee)}</small></span><button onclick="A('discClaim',${c.pid},${c.ci})" ${info.active?'disabled':''} title="تستلم ${fmt(c.net)} دلوقتي بدل ${fmt(c.amt)} أسبوع ${c.due}">اقبض ${fmt(c.net)} دلوقتي</button></div>`).join('')
+  h+=claims.length?`<h4>خصم مستخلص — قبض فوري بتكلفة 8%</h4>`+(info.active?`<p class=mut>المستخلصات مرهونة دلوقتي كضمان للتمويل الطارئ القائم — سدّده الأول وبعدها تقدر تخصم أي مستخلص.</p>`:'')+claims.slice(0,5).map(c=>`<div class=line><span>${esc(c.name)} <small>${esc(c.client)}</small><br><small>مستحق أسبوع ${c.due} · قيمته ${fmt(c.amt)} · تكلفة الخصم ${fmt(c.fee)}</small></span><button ${info.active?'class=lock aria-disabled=true':''} onclick="A('discClaim',${c.pid},${c.ci})" title="${info.active?'مرهون كضمان للتمويل الطارئ القائم — سدّده الأول وبعدها تقدر تخصم':'تستلم '+fmt(c.net)+' دلوقتي بدل '+fmt(c.amt)+' أسبوع '+c.due}">اقبض ${fmt(c.net)} دلوقتي</button></div>`).join('')
    :(!info.active&&!emergPreview?`<p class=mut>مفيش مستخلصات معلقة تقدر تخصمها دلوقتي.</p>`:'');
   return h+'</div>';})();
  const c6=`<div class=card><h3>التوقع النقدي — ٤ أسابيع تشغيل</h3>${FC.rows.map(r=>`<div class=line><span>أسبوع ${r.week}</span><small>داخل ${fmt(r.inflow)} · خارج ${fmt(r.out)}<br>فواتير ${fmt(r.bills)} · أجور ${fmt(r.wages)}${r.tax?' · ضرائب '+fmt(r.tax):''}${r.debtPay?' · حسم مديونية '+fmt(r.debtPay):''}</small><b style="color:${r.cash<0?'#e05a5a':r.cash===mn?'#e0a75a':''}">${fmt(r.cash)}</b></div>`).join('')}<small class=mut>أقل نقطة متوقعة: ${fmt(FC.minCash)} (أسبوع ${FC.minWeek}). الافتراضات: يشمل الأسبوع الجاري عند تنفيذه. يفترض تحصيل المستخلصات المعروفة وتسديد الفواتير القائمة، بدون مبيعات أو شراء جديد غير مؤكد.</small></div>`;
@@ -381,13 +587,14 @@ function upgradeRead(x){if(!x)return '';const q=v=>Number(v.toFixed(2));return `
 function upgradeCompare(){const opts=E.upgradeOptions(S),distinct=new Set();return `<section class=card data-upgrade-compare><h3>قارن ترقيتين قبل الشراء</h3><p class=mut>الفرق على نفس حجم الشغل واحتياجاته الحالية، مش إيراد متوقع من عقود أو زبائن جدد. الشهر 4.33 أسابيع. العرض لا يخصم فلوس أو نقاط.</p>${[0,1].map(i=>{const x=opts.find(o=>o.kind+':'+o.id===compareUpgrade[i]&&!distinct.has(compareUpgrade[i]))||opts.find(o=>!distinct.has(o.kind+':'+o.id));if(!x)return '';distinct.add(x.kind+':'+x.id);return `<label>الاختيار ${i+1}<select data-upgrade="${i}" onchange="A('upgradePick',${i},this.value)">${opts.map(o=>`<option value="${o.kind}:${o.id}" ${o.id===x.id&&o.kind===x.kind?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>${upgradeRead(x)}`;}).join('')||'<p class=mut>مفيش ترقيات إضافية.</p>'}</section>`;}
 function hq(){const H=E.HQ_B;const lvl=E.hqLvl(S,'office');const tier=Math.min(6,Math.max(1,Math.ceil(Math.max(1,lvl)/5)));const HQIMG=[hq_1,hq_2,hq_3,hq_4,hq_5,hq_6];
  const up=S.hq&&S.hq.up,q=(S.hq&&S.hq.q)||[];
- return `<div class=card style="text-align:center"><h3>مقر الشركة</h3><img src="${HQIMG[tier-1]}" style="width:min(78vw,300px);border-radius:14px;background:#1a2436">
+ const brandCard=`<div class=card style="text-align:center"><h3>هوية الشركة</h3>${(S.logo||S.emblem)?`<img src="${S.logo||S.emblem}" style="width:min(78vw,320px);background:#fff;border-radius:14px;padding:10px;box-sizing:border-box" alt="لوجو ${esc(S.name)}">`:'<p class=mut>ضيف لوجو شركتك من أرشيف الشركة تحت — بيظهر هنا وعلى كل مستنداتك.</p>'}</div>`;
+ return brandCard+`<div class=card style="text-align:center"><h3>مقر الشركة</h3><img src="${HQIMG[tier-1]}" style="width:min(78vw,300px);border-radius:14px;background:#1a2436">
  <p class=mut>${lvl===0?'مكتب مستأجر بسيط — رقّي مباني المقر عشان تفتح مزايا أقوى، والمقر نفسه بيكبر مع مستوى المكتب الإداري':'المكتب الإداري مستوى '+lvl+' من '+E.HQ_MAX}</p>
  ${up?`<div class="card ev" style="margin:8px 0"><h4>🚧 ترقية جارية: ${H[up.id].name} ← مستوى ${up.target}</h4><p>بتخلص أسبوع ${up.due} (باقي ${Math.max(0,up.due-S.week)} أسبوع)</p><button onclick="A('hqSpeed')">⚡ تسريع (${fmt(E.hqSpeedCost(S))})</button></div>`:''}
  ${q.length?`<p class=mut>في الانتظار: ${H[q[0].id].name} ← مستوى ${q[0].target}</p>`:''}</div>
  <div class=card><h3>المباني</h3>${Object.entries(H).map(([id,B])=>{const l=E.hqLvl(S,id);const maxed=l>=E.HQ_MAX;const busy=up&&up.id===id;const queued=q.some(x=>x.id===id);
  return `<div class=line><span>${B.icon} ${B.name} <small>مستوى ${l}</small><br><small class=mut>${B.desc}</small></span>${maxed?'<b class=ok>ماكس ✔</b>':busy?'<b>🚧 بيترقّى</b>':queued?'<b class=mut>في الانتظار</b>':`<button onclick="A('hqUp','${id}')">${fmt(E.hqCost(S,id))} · ${E.hqWeeks(S,id)} أسبوع</button>`}</div>`;}).join('')}</div>
- <div class=card><h3>أثر المقر الحالي</h3><p class=mut>طاقة التنفيذ ×${E.yardMul(S).toFixed(2)} · خصم الخامات ${Math.round(E.buyDisc(S,'sand')*100)}% (خرسانة/حديد ${Math.round(E.buyDisc(S,'conc')*100)}%) · الأجور ×${E.wageMul(S).toFixed(2)} · الصيانة ×${E.upkeepMul(S).toFixed(2)} · أقصى مشاريع متزامنة ${E.maxProjects(S)}</p></div>`+upgradeCompare();}
+ <div class=card><h3>أثر المقر الحالي</h3><p class=mut>طاقة التنفيذ ×${E.yardMul(S).toFixed(2)} · خصم الخامات ${Math.round(E.buyDisc(S,'sand')*100)}% (خرسانة/حديد ${Math.round(E.buyDisc(S,'conc')*100)}%) · الأجور ×${E.wageMul(S).toFixed(2)} · الصيانة ×${E.upkeepMul(S).toFixed(2)} · أقصى مشاريع متزامنة ${E.maxProjects(S)}</p></div>`+upgradeCompare()+archiveCard();}
 function dash(){const FS=E.finSummary(S),L=E.liquidity(S),CF=E.ledgerSummary(S,12).rows,FC=E.forecast(S,4),PP=E.projectPL(S).filter(x=>x.active);
  const last=CF.length?CF[CF.length-1]:null;const runTxt=L.runway>90?'∞':L.runway.toFixed(1);for(const r of CF)if(typeof r.cash!=='number')r.cash=0;
  const kpis=[[FS.cash,'الكاش',S.cash<0?'neg':''],[runTxt+' أسبوع','تغطية الكاش (رنواي)',L.low?'neg':''],[fmt(last?last.net:0),'صافي آخر أسبوع',last&&last.net<0?'neg':'ok'],[Math.round(S.rep),'السمعة','']];
@@ -425,11 +632,47 @@ const PANELS={offers,market,work,staff,fin,hq,res,rep,week:weekPanel};
 const DRAWERS={event:eventPanel,save:savePanel,new:()=>wizard(true),materialCheck:materialCheckPanel};
 const PANEL_TITLES={home:'نظرة عامة',week:'ملخص الأسبوع',hq:'المقر والترقيات',res:'الأبحاث',work:'الموقع',offers:'العقود والمنافسون',market:'السوق والتوريد',staff:'الطاقم',fin:'الحسابات',rep:'سجل الأعمال',event:'قرار الأسبوع',materialCheck:'في خامات ناقصة',save:'الحفظ والإعدادات',new:'بدء شركة جديدة'};
 const WS_STYLE=`<style>
+#print-sheet{display:none}
+@media print{body>*{display:none!important}#print-sheet{display:block!important}dialog{display:none!important}}
+#doc-view,#sign-ref{width:min(calc(100% - 24px),430px);margin:auto;padding:14px}
+.paper{background:#fff;color:#132033;border-radius:6px;overflow:hidden;font-size:12px;box-shadow:0 2px 14px #0006;padding:0}
+.paper-brandbar{height:5px;background:linear-gradient(90deg,#22303a,#0e8f8f)}
+.paper-lh{display:flex;align-items:center;gap:10px;padding:8px 12px 6px}
+.paper-lh img{height:42px;max-width:120px;object-fit:contain}
+.paper-lh .co{margin-inline-start:auto;text-align:left}
+.paper-lh .co b{font-size:16px;color:#22303a;display:block}
+.paper-lh .co small{font-size:9.5px;color:#56708c;line-height:1.6}
+.paper-title{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#f0f6f6;border-top:1.5px solid #22303a;border-bottom:1.5px solid #22303a;padding:5px 12px}
+.paper-title>b{font-size:15px;color:#22303a}
+.paper-title span{font-size:10.5px;color:#56708c}
+.paper-supp{padding:4px 12px;font-size:11px;color:#56708c;border-bottom:1px solid #dbe3ee}
+.paper-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:4px}
+.paper-tbl th{background:#22303a;color:#fff;padding:4px 3px;border:1px solid #22303a;font-weight:700}
+.paper-tbl td{padding:4px 3px;border:1px solid #c9d4e2;text-align:center}
+.paper-tbl td.desc{text-align:right}
+.paper-tbl tr.fee td{background:#f6f9f9;color:#56708c;text-align:left;padding:4px 6px}
+.paper-tbl tr.fee td:last-child{color:#132033;text-align:center;padding:4px 3px}
+.paper-tbl tr.total td{background:#eaf3f3;font-weight:700;text-align:left;padding:5px 6px}
+.paper-tbl tr.total td:last-child{text-align:center;padding:5px 3px}
+.paper-terms{display:flex;gap:8px;padding:8px 12px;font-size:11px}
+.paper-terms>div{flex:1;border:1px solid #c9d4e2;border-radius:5px;padding:5px 7px;line-height:1.9}
+.paper-terms b{color:#22303a}
+.paper-note{padding:0 12px 6px;font-size:10.5px;color:#56708c;line-height:1.7}
+.paper-sig{display:flex;gap:10px;padding:8px 12px 10px;border-top:1px solid #dbe3ee}
+.paper-sig>div{flex:1;text-align:center;font-size:10.5px;color:#56708c}
+.paper-sig .who{flex:1.3}
+.paper-sig .officer span{display:inline-block;margin-top:14px;border-top:1px dotted #8a99ad;padding-top:2px}
+#sigpad,#refsigpad{background:#fbfcfe;border:1.5px dashed #8a99ad;border-radius:6px;touch-action:none;width:100%;height:92px}
+.paper-signimg{width:100%;height:92px;background:#fbfcfe;border:1px solid #dbe3ee;border-radius:6px;object-fit:contain}
+.paper-foot{display:block;background:#f6f9f9;border-top:2px solid #c9a227;padding:5px 12px;font-size:9.5px;color:#8a99ad;text-align:center;margin-top:0}
+.chk{display:inline-block;width:11px;height:11px;border:1.4px solid #22303a;border-radius:2.5px;text-align:center;line-height:10px;font-size:9px;color:#0e8f8f;vertical-align:-1px;margin-inline-end:3px}
+#doc-approve:disabled{opacity:.5}
 .play{--gold:#f7c366;--pale:#b5c4d7;display:grid;gap:10px;color:#f1f5fa}.play small{color:var(--pale)}
 .play-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.play-brand{min-width:0;overflow-wrap:anywhere}.play-brand b{font-size:20px;line-height:1.18;display:block}.play-brand small{font-size:12px}.play-head>div:last-child{display:flex;gap:4px;flex:none}.play-head button{font-size:12px;padding:5px 9px;background:#1f334a;display:flex;align-items:center;gap:4px}.play-head button.new-company{border:1px solid #746446;color:#f7d59b}.play-head button svg{width:18px}
 .play-stats{display:grid;grid-template-columns:1.3fr 1fr .8fr;gap:6px}.play-stats>div{min-width:0;background:#1a2a3e;border:1px solid #30445c;border-radius:12px;padding:5px 9px}.play-stats b{display:block;direction:ltr;text-align:right;line-height:1.15;font-size:16px;overflow-wrap:anywhere}.play-stats small{font-size:11px}
 .play-scene{position:relative;overflow:hidden;isolation:isolate;border:1px solid #526884;border-radius:16px;background:#bed8ec}.play-scene canvas{height:clamp(132px,28dvh,300px);border-radius:0}.play-scene canvas[hidden]{display:none}.scene-fallback{min-height:150px;color:#172436;padding:52px 12px 30px}.play-caption{position:absolute;inset:0 0 auto;background:linear-gradient(#102539e8,transparent);padding:8px 12px 19px;pointer-events:none}.play-caption b{display:block}.play-caption small{color:#e8edf4}.play-hint{position:absolute;inset:auto 8px 8px auto;padding:4px 8px;background:#102539d9;border-radius:6px;font-size:11px;pointer-events:none}.play-progress{height:4px;background:#30445c}.play-progress i{display:block;height:100%;background:#52c58a}.play-projects{display:flex;gap:5px;overflow:auto;margin:0}.play-projects button{white-space:nowrap;border:1px solid #425c74}
-.weekly{background:#16263b;border:1px solid #30445c;padding:8px;border-radius:14px}.weekly header{display:flex;justify-content:space-between;gap:5px;margin:0 0 6px;font-size:14px}.weekly header small{font-size:11px}.weekly-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.weekly-actions button{min-height:49px;padding:6px;font-size:15px;font-weight:700;background:#30455e}.weekly-actions .advance{color:#1a2330;background:var(--gold)}.weekly-actions button:disabled{opacity:.52}
+.weekly{background:#16263b;border:1px solid #30445c;padding:8px;border-radius:14px}.weekly header{display:flex;justify-content:space-between;gap:5px;margin:0 0 6px;font-size:14px}.weekly header small{font-size:11px}.weekly-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.weekly-actions button{min-height:49px;padding:6px;font-size:15px;font-weight:700;background:#30455e}.weekly-actions .advance{color:#1a2330;background:var(--gold)}.weekly-actions button:disabled{opacity:.52}button.lock{opacity:.55;border:1px dashed #7c8aa0}
+.dcard-list{display:grid;gap:6px;margin:8px 0}.dcard{background:#1e2e44;border:1px solid #48627f;border-radius:12px;padding:8px 10px}.dcard.warn{border-color:#a07a3a}.dcard.bad{border-color:#985b4e}.dcard-main b{display:block;font-size:14px;line-height:1.4}.dcard-main small{color:#bccbdf;font-size:12px;line-height:1.5;display:block;margin-top:2px}.dcard-actions{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}.dcard-actions button{font-size:13px;padding:6px 12px;min-height:40px}.dcard-actions .dcard-more{background:#1a2a3e}.dcard-confirm p{margin:6px 0;font-size:13px;color:#e8edf4}button.back{background:#30455e;color:#eaf1fa}
 .material-box{border:1px solid #42566b;border-radius:9px;padding:7px 9px;margin:7px 0;background:#112034}.material-alert{border-color:#985b4e}.material-title,.material-row>div{display:flex;align-items:baseline;justify-content:space-between;gap:6px}.material-title{font-size:14px}.material-title strong,.material-row strong{font-size:12px}.material-list{display:grid;gap:2px;margin:4px 0}.material-row{border-top:1px solid #3a4b61;padding:4px 0;font-size:13px}.material-row small{color:#bccbdf}.material-row>div strong{white-space:nowrap}.play-dialog .weekly-actions .advance{background:#f7c366}.play-dialog .card p{margin-top:0}
 .upgrade-read{background:#18283e;border-radius:10px;padding:6px 9px;margin-bottom:12px}.upgrade-read b{text-align:left}.area-content select{font:inherit;width:100%;min-height:44px;margin:4px 0;background:#263c57;color:#edf3fa;border:1px solid #527294;border-radius:8px;padding:6px}.fin-graph{display:grid;gap:4px;padding:7px 0;border-bottom:1px solid #334155}.fin-track{height:7px;border-radius:7px;background:#111b2b;overflow:hidden}.fin-track i{height:100%;display:block}
 .area-nav{position:fixed;z-index:7;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:5px 5px calc(5px + env(safe-area-inset-bottom));background:#0c1828;border-top:1px solid #46607b}
@@ -452,6 +695,14 @@ function materialRows(plan){return plan.map(x=>{
  }).join('');}
 function materialCheckPanel(){const rows=E.weekMaterialPlan(S).filter(x=>x.missing>1e-7);
  return `<div class=card><p>المخزون الحالي مش مكفّي. لو كمّلت، ممكن الشغل يتأخر والأجور هتتحسب.</p><div class=material-list>${materialRows(rows)}</div><div class=weekly-actions><button class=advance onclick="A('tab','market')">افتح السوق</button><button onclick="A('advanceConfirmed')">عدّي رغم النقص</button></div></div>`;}
+function decisionStrip(){
+ if(S.sector!=='contracting')return '';
+ const cards=E.decisionCards(S);if(!cards.length)return '';
+ return `<section class=dcard-list aria-label="محتاج قرارك">${cards.map(c=>`<div class="dcard ${c.tone}">
+  <div class=dcard-main><b>${c.mat&&MAT_IC[c.mat]?`<img src="${MAT_IC[c.mat]}" style="width:22px;height:22px;border-radius:6px;background:#1a2436;vertical-align:middle;margin-left:5px">`:''}${esc(c.title)}</b><small>${esc(c.line)}</small></div>
+  ${cardConfirm===c.k&&c.act?`<div class=dcard-confirm><p>${esc(c.act.confirm)}</p><div class=row><button class=big onclick="A('cardGo','${c.k}')">أوافق</button><button class="big back" onclick="A('cardCancel')">رجوع</button></div></div>`
+   :`<div class=dcard-actions>${c.act?`<button onclick="A('cardAsk','${c.k}')">${esc(c.act.label)}</button>`:''}${c.alt?c.alt.kind==='wait'?`<button class=dcard-more onclick="A('cardWait')">${esc(c.alt.label)}</button>`:`<button class=dcard-more onclick="A('tab','${c.alt.tab}')">${esc(c.alt.label)}</button>`:''}</div>`}
+ </div>`).join('')}</section>`;}
 function wdCard(){const W=E.withdrawalRisk(S);if(!W)return '';
  const when=W.weeksLeft<=1?'<b class=neg>لو الأسبوع ده قفل بالسالب، العميل هيسحب المشروع.</b>':'<b>لو الأسبوع ده واللي بعده قفلوا بالسالب، العميل هيسحب المشروع.</b>';
  return `<div class="card ev" data-withdrawal-risk style="border-color:#f87171"><h3>⚠️ إنذار سحب مشروع</h3><p>مشروع <b>${esc(W.name)}</b> (${esc(W.client)}) معرّض للسحب بسبب التعثر المالي. ${when}</p><small>الشغل الباقي ${fmt(W.remaining)} · غرامة السحب ≈ ${fmt(W.penalty)} (10%) · المديونية القائمة ${fmt(W.debt)}</small><p class=mut>لحق الموقف قبل ما تدوس «قدّم أسبوع»: دبّر كاش يغطي الأسبوع ده — تمويل طارئ أو خصم مستخلص، بيوصلك فورًا من «الحسابات».</p><button class=big onclick="A('tab','fin')">افتح الحلول التمويلية</button></div>`;}
@@ -471,14 +722,14 @@ function playScreen(){const p=S.projects.find(x=>x.id===sel)||S.projects[0], res
  const sub=`<div class=area-heading><h2>${group[1]}</h2>${S.event&&tab!=='home'?`<button class=chip onclick="A('tab','event')">قرار مطلوب</button>`:''}</div><nav class=area-tabs aria-label="أقسام ${group[1]}">${group[4].map(k=>`<button type=button data-view="${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''} onclick="A('tab','${k}')">${areaTitle(k)}</button>`).join('')}</nav>`;
  return WS_STYLE+`<main class=play><header class=play-head><div class=play-brand><b>${esc(S.name)}</b><small>${esc(SECTORS[S.sector].levelNames[E.level(S)])}</small></div><div><button class=new-company aria-haspopup="dialog" onclick="A('restart')">+ بدء شركة جديدة</button><button onclick="A('tab','save')" aria-label="الحفظ والإعدادات" aria-haspopup="dialog">${icon('save')}</button></div></header>
  <section class=play-stats aria-label="حالة الشركة"><div><small>الكاش (ج.م)</small><b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b></div><div><small>مصروف أسبوعي</small><b>${fmt(E.wageWeek(S))}</b></div><div><small>السمعة</small><b>${Math.round(S.rep)}</b></div></section>
- ${sub}${tab==='home'?wdCard():''}<section class=play-scene ${['home','work'].includes(tab)?'':'hidden'} aria-label="${esc(sceneTitle)}"><canvas id=cv aria-label="المجسم التفاعلي"></canvas><div class=scene-fallback hidden>المجسم مش متاح على الجهاز ده. باقي التحكم شغال من الأزرار.</div><div class=play-caption><b>${sceneTitle}</b><small>${sceneNote}</small></div><div class=play-hint>المس المجسم للتحكم</div><div class=play-progress><i style="width:${pct}%"></i></div></section>
+ ${sub}${tab==='home'?decisionStrip():''}<section class=play-scene ${['home','work'].includes(tab)?'':'hidden'} aria-label="${esc(sceneTitle)}"><canvas id=cv aria-label="المجسم التفاعلي"></canvas><div class=scene-fallback hidden>المجسم مش متاح على الجهاز ده. باقي التحكم شغال من الأزرار.</div><div class=play-caption><b>${sceneTitle}</b><small>${sceneNote}</small></div><div class=play-hint>المس المجسم للتحكم</div><div class=play-progress><i style="width:${pct}%"></i></div></section>
  ${tab==='home'?`<section class=weekly aria-label="قرارات الأسبوع"><header><b>الأسبوع ${S.week}</b><small>${S.event?'في قرار لازم تاخده الأول':S.away?'ملخص الغياب متاح':p?'تابع الشغل والكاش':'اختار خطوتك الجاية'}</small></header>${materialOverview(materialPlan)}<div class=weekly-actions><button class=advance onclick="A('next')" ${S.event?'disabled':''}>قدّم أسبوع ←</button><button onclick="${weeklyAction}">${action[1]}</button></div></section>
  ${p&&!rest&&(S.event||ready||p.hold>0||p.stuck&&p.stuck!=='خامات')?`<div class=card role=status data-project-alert><b>${S.event?'قرار مطلوب قبل الأسبوع الجاي':ready?(ready.kind==='handover'?'الاستلام جاهز للاعتماد':'الصب جاهز للاعتماد'):p.hold>0?'توقف مؤقت بسبب حدث في الموقع':p.stuck==='عمالة'?'التنفيذ وقف بسبب العمالة':'المشروع محتاج متابعة'}</b><p class=mut>${S.event?'افتح الحدث وراجع القرار المطلوب.':ready?'افتح الموقع عشان تعتمد المرحلة.':p.hold>0?'الموقع متوقف مؤقتًا.':'افتح المشروع وراجع المخاطر وطاقة الطاقم.'}</p></div>`:''}
  ${S.projects.length>1?`<div class=play-projects>${S.projects.map(q=>`<button onclick="A('proj',${q.id})">${E.typeOf(S,q.type).name} · ${Math.round(E.stageProgress(S,q)*100)}%</button>`).join('')}</div>`:''}
  <div class=play-tools><button onclick="A('tab','week')">${S.away?'تفاصيل غيابك ونصايح الأسبوع':'ملخص ونصايح الأسبوع'}</button></div>`:`<section class=area-content data-view-panel="${tab}" aria-label="${areaTitle(tab)}">${PANELS[tab]()}</section>`}${menu}</main>`;
 }
 
-function draw(){const root=$('#app');if(!S){if(scene){scene.stop();scene=null;}root.innerHTML=wizard();return;}
+function draw(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig');if(wiz.refSign){const img=new Image();img.onload=()=>{const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);};img.src=wiz.refSign;}}},0);const root=$('#app');if(!S){if(scene){scene.stop();scene=null;}root.innerHTML=wizard();return;}
  if(S.over){const bo=bkList().find(b=>b.week<S.week);if(scene){scene.stop();scene=null;}root.innerHTML=WS_STYLE+top()+(bo?`<div class=card><h3>🛟 فرصة تانية</h3><p>عندك نسخة احتياطية تلقائية من الأسبوع ${bo.week} — ارجع لها وجرّب قرارات مختلفة.</p><button class=big onclick="A('restoreBk','${bo.key}')">استرجاع نسخة الأسبوع ${bo.week}</button></div>`:'')+`<div class="card ev"><h2>${S.over==='insolvent'?'💥 إعسار كامل':'💥 إفلاس'}</h2><p>${S.over==='insolvent'?'المديونية تجاوزت 4 أضعاف رأس المال ومفيش شغل ولا مستحقات تغطيها — دي الحالة الوحيدة اللي بتقفل الشركة.':'الكاش خلص ومقدرتش تسدد الالتزامات بعد '+(S.week-1)+' أسبوع.'}</p><button class=big onclick="A('restart')">ابدأ شركة جديدة</button><button class=big onclick="A('tab','save')">الحفظ والإعدادات</button></div>`+popup();showPopup(root);displayToast();return;}
  const opened=new Set([...root.querySelectorAll('details[open][data-fold]')].map(x=>x.dataset.fold));
  const oldCanvas=scene?.cv;const oldPanel=root.querySelector('.play-body');const oldPanelKey=root.querySelector('.play-dialog')?.dataset.panel;const oldFocus=document.activeElement?.closest('button')?.getAttribute('onclick');const oldScroll=oldPanel?.scrollTop||0;
