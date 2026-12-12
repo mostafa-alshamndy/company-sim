@@ -5,8 +5,8 @@ const W=PRICES.wages, R=PRICES.rent;
 export const SECTORS = {
 contracting: {
   id:'contracting', name:'مقاولات وإنشاءات', icon:'🏗️', capital:[500000,1000000,2000000],
-  roles:{ engineer:{name:'مهندس موقع',wage:W.engineer.monthly,skill:3}, foreman:{name:'مقاول باطن / ملاحظ',wage:W.foreman.monthly,skill:2}, worker:{name:'عامل',wage:W.worker.monthly,skill:1}, accountant:{name:'محاسب',wage:W.accountant.monthly,skill:0}, driver:{name:'سائق / ونش',wage:W.driver.monthly,skill:1} },
-  startStaff:{engineer:1,foreman:1,worker:3,accountant:0,driver:0},
+  roles:{ engineer:{name:'مهندس موقع',wage:W.engineer.monthly,skill:3}, foreman:{name:'مقاول باطن / ملاحظ',wage:W.foreman.monthly,skill:2}, worker:{name:'عامل',wage:W.worker.monthly,skill:1}, accountant:{name:'محاسب',wage:W.accountant.monthly,skill:0}, driver:{name:'سائق / ونش',wage:W.driver.monthly,skill:1}, proc:{name:'مسؤول مشتريات',wage:W.accountant.monthly,skill:0} },
+  startStaff:{engineer:1,foreman:1,worker:3,accountant:0,driver:0,proc:0},
   materials:['steel','cement','agg','sand','form','bricks','finish'],
   needRoles:['engineer','foreman','worker'],
   equipment:[{id:'mixer',name:'خلاطة خرسانة',cost:60000,boost:0.10,upkeep:600},{id:'crane',name:'ونش',cost:250000,boost:0.25,upkeep:2500},{id:'scaffold',name:'سقالات',cost:90000,boost:0.12,upkeep:300}],
