@@ -99,7 +99,7 @@ export function weekShortage(s,p){const st=stageNeed(s,p);if(!st)return {};const
   const left=Math.max(0,st[1]-(p.acc||0));const units=Math.min(left,1.06*(p.quality||1)*resSpeed(s))/Math.max((p.quality||1)*resSpeed(s),1e-9);
   const n=q/st[1]*units-(s.inv[m]||0)-totalDue;if(n>1e-7)result[m]=Math.ceil(n*10)/10;}
  return result;}
-export function weeklySupplyQuote(s,p){const sh=weekShortage(s,p);const price=Object.entries(sh).reduce((sum,[m,q])=>sum+Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*(MAT_LEAD[m]?1.08:1)),0);return {sh,price};}
+export function weeklySupplyQuote(s,p){const sh=weekShortage(s,p);const price=Object.entries(sh).reduce((sum,[m,q])=>sum+Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*(MAT_LEAD[m]?1.05:1)),0);return {sh,price,prem:Object.entries(sh).reduce((s2,[m,q])=>s2+(MAT_LEAD[m]?Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*0.05):0),0)};}
 export function buyWeeklyShort(s,p){const {sh,price}=weeklySupplyQuote(s,p),entries=Object.entries(sh);
  if(price&&s.cash-price<wageWeek(s)*2)return {error:'الشراء ده هينزل بالكاش تحت أجور أسبوعين. قلّل الكمية أو راجع المستخلصات.',count:0,price};
  for(const [m,q] of entries)(MAT_LEAD[m]?buyNow:buy)(s,m,q);
@@ -180,10 +180,13 @@ export function bid(s,offerId,price){const o=s.offers.find(x=>x.id===offerId);if
 export function buy(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m)));if(c>s.cash)return 'الكاش مش كفاية';
  const lead=MAT_LEAD[m]||0;moveCash(s,-(c),'materials');
  if(lead>0){(s.orders=s.orders||[]).push({mat:m,qty:q,cost:c,val:c,placed:s.week,arrive:s.week+lead,due:s.week+lead,tier:'cash'});
-  s.log.unshift('عقد توريد: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' — التسليم المتفق عليه أسبوع '+(s.week+lead)+' بشرط جزائي عن كل أسبوع تأخير. محتاجها فورًا؟ الشراء الفوري متاح بعلاوة 8%.');}
+  s.log.unshift('عقد توريد: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' — التسليم المتفق عليه أسبوع '+(s.week+lead)+' بشرط جزائي عن كل أسبوع تأخير. محتاجها فورًا؟ الشراء الفوري متاح بعلاوة 5%.');}
  else s.inv[m]+=q;return null;}
-export function buyNow(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.08);if(c>s.cash)return 'الكاش مش كفاية (السعر الفوري +8%)';moveCash(s,-(c),'materials');s.inv[m]+=q;s.dir.rush=(s.dir.rush||0)+1;s.dir.rushPrem=(s.dir.rushPrem||0)+Math.round(c-c/1.08);
- if(MAT_LEAD[m])s.log.unshift('شراء فوري من السوق المحلي: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+8% علاوة الفورية).');return null;}
+export function buyNow(s,m,q){if(q<=0)return 'الكمية غلط';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.05);if(c>s.cash)return 'الكاش مش كفاية (السعر الفوري +5%)';moveCash(s,-(c),'materials');s.inv[m]+=q;s.dir.rush=(s.dir.rush||0)+1;s.dir.rushPrem=(s.dir.rushPrem||0)+Math.round(c-c/1.05);
+ if(MAT_LEAD[m])s.log.unshift('شراء فوري من السوق المحلي: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+5% علاوة الفورية).');return null;}
+export function buyExpedited(s,m,q){if(q<=0)return 'الكمية غلط';const lead=MAT_LEAD[m]||0;if(lead<2)return 'التوريد المستعجل متاح بس للخامات اللي مدة توريدها أسبوعين أو أكتر';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.03);if(c>s.cash)return 'الكاش مش كفاية (التوريد المستعجل +3%)';moveCash(s,-(c),'materials');
+ const arrive=s.week+Math.ceil(lead/2);(s.orders=s.orders||[]).push({mat:m,qty:q,cost:c,val:c,placed:s.week,arrive,due:arrive,tier:'cash'});
+ s.log.unshift('توريد مستعجل: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+3%) — التسليم أسبوع '+arrive+'.');return null;}
 export function cancelOrder(s,i){const o=(s.orders||[])[i];if(!o)return 'الطلب مش موجود';if(o.placed!==s.week)return 'الطلب اتأكد عند المورد ومبقاش ينفع يلغى (الإلغاء متاح نفس أسبوع الطلب بس)';if(o.billId!=null){const b=(s.bills||[]).find(x=>x.orderId===o.billId);if(!b)return 'الفاتورة اتدفعت بالفعل، الإلغاء مش متاح';s.bills=s.bills.filter(x=>x!==b);}moveCash(s,o.cost,'supplierRefund');s.orders.splice(i,1);s.log.unshift('ألغيت طلب توريد '+o.qty+' '+PRICES.items[o.mat].label+' واترد كامل المبلغ.');return null;}
 export function deferCap(s){return Math.round(Math.max(50000,s.start*0.15));}
 export function billsOut(s){return (s.bills||[]).reduce((a,b)=>a+b.amt,0);}
@@ -196,6 +199,38 @@ if(s.debt&&s.debt.bal>0)return 'الموردين نقدي بس دلوقتي — 
   (s.orders=s.orders||[]).push({mat:m,qty:q,cost:0,val:c,placed:s.week,arrive:due,due,tier:'deferred',billId});}else s.inv[m]+=q;
  (s.bills=s.bills||[]).push(bill);
  s.log.unshift('شراء بالأجل: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+5%) — السداد أسبوع '+(s.week+2));return null;}
+export function buyExpeditedDeferred(s,m,q){if(q<=0)return 'الكمية غلط';const lead=MAT_LEAD[m]||0;if(lead<2)return 'التوريد المستعجل متاح بس للخامات اللي مدة توريدها أسبوعين أو أكتر';if(m==='conc')return 'الخرسانة الجاهزة بتتصنّع في محطة الخرسانة (المقر) مش بتتشترى من السوق';if(s.deferBlock&&s.week<s.deferBlock)return 'المورد موقف البيع بالأجل لحد أسبوع '+s.deferBlock+' (تأخر سداد سابق).';
+if(s.debt&&s.debt.bal>0)return 'الموردين نقدي بس دلوقتي — سدّد المديونية الأول ('+fmt(s.debt.bal)+').';
+ const c=Math.round(itemPrice(s,m)*q*(1-buyDisc(s,m))*1.03*1.05);
+ if(billsOut(s)+c>deferCap(s))return 'وصلت حد البيع بالأجل ('+fmt(deferCap(s))+'). سدد الفواتير القائمة الأول.';
+ const bill={due:s.week+2,amt:c,mat:m,qty:q};const due=s.week+Math.ceil(lead/2),billId=s.supplyBillSeq=(s.supplyBillSeq||0)+1;bill.orderId=billId;
+ (s.orders=s.orders||[]).push({mat:m,qty:q,cost:0,val:c,placed:s.week,arrive:due,due,tier:'deferred',billId});
+ (s.bills=s.bills||[]).push(bill);
+ s.log.unshift('شراء مستعجل بالأجل: '+q+' '+PRICES.items[m].label+' بـ'+fmt(c)+' (+3% استعجال +5% أجل) — التسليم أسبوع '+due+' والسداد أسبوع '+(s.week+2));return null;}
+// ===== مسؤول المشتريات: اقتراح أوامر شراء من توقع الاحتياج =====
+export function officerScan(s){
+ if(s.sector!=='contracting')return [];
+ const F=materialForecast(s,4);if(!F)return [];
+ const out=[];
+ for(const r of F.rows){const m=r.id,lead=r.lead;
+  const hit=r.per.find(p=>p.week>s.week&&p.short>1e-7);
+  if(!hit)continue;
+  const needWk=hit.week;
+  if(needWk-s.week>Math.max(lead,1)+1)continue; // بره نافذة الطلب — بدري
+  const qty=Math.max(1,Math.ceil(hit.short));
+  let del='regular';
+  if(lead&&s.week+lead>needWk)del=(lead>=2&&s.week+Math.ceil(lead/2)<=needWk)?'exp':'rush';
+  const disc=buyDisc(s,m),base=itemPrice(s,m)*qty*(1-disc);
+  const costNow=Math.round(base*(del==='rush'?1.05:del==='exp'?1.03:1));
+  const canDefer=del!=='rush'&&!(s.debt&&s.debt.bal>0)&&!(s.deferBlock&&s.week<s.deferBlock);
+  const costDef=Math.round(base*(del==='exp'?1.03*1.05:1.05));
+  const room=deferCap(s)-billsOut(s);
+  let pay='cash';
+  if(canDefer&&costDef<=room&&s.cash<wageWeek(s)*2+costNow)pay='deferred';
+  const mode=del==='rush'?'rush':pay==='deferred'?(del==='exp'?'expdef':'later'):del;
+  out.push({mat:m,qty,mode,del,pay,needWk,price:pay==='deferred'?costDef:costNow,short:Math.round(hit.short*10)/10});
+ }
+ return out;}
 export function payBill(s,i){const b=(s.bills||[])[i];if(!b)return 'الفاتورة مش موجودة';if(b.amt>s.cash)return 'الكاش مش كفاية';moveCash(s,-(b.amt),'supplierBill');s.bills.splice(i,1);s.log.unshift('سداد مبكر لفاتورة مورد: '+fmt(b.amt));return null;}
 export function hire(s,r){const P=pack(s);const c=P.roles[r].wage/4.33;if(c>s.cash)return 'الكاش مش كفاية';moveCash(s,-(c),'recruit');s.staff[r]++;(s.expAcc=s.expAcc||{})[r]=0;ensureRoster(s);const ne=s.emps.filter(e=>e.role===r).slice(-1)[0];if(ne)ne.skill=1.0;s.log.unshift('عيّنت '+ne.name+' ('+P.roles[r].name+').');return null;}
 export function fire(s,r){const P=pack(s);if(s.staff[r]<=0)return 'مفيش حد';ensureRoster(s);const es=s.emps.filter(e=>e.role===r).sort((a,b)=>a.skill-b.skill||a.id-b.id);if(es.length)return fireEmp(s,es[0].id);moveCash(s,-(2*P.roles[r].wage/4.33),'severance');s.staff[r]--;s.morale=Math.max(5,morale(s)-8);return null;}
@@ -915,7 +950,7 @@ export function advisor(s){const P=pack(s);const tips=[];const w=wageWeek(s);con
 export function managerReport(s){const D=s.dir,M=[],W=[];
  const add=(id,n,thr,text,tab)=>{if(n>=thr)M.push({id,n,text,tab,sev:n>=thr*2?2:1});};
  add('low',D.low||0,3,'سعّرت '+(D.low||0)+' عطاء أقل من التكلفة العادلة بأكتر من 10%. ده بيخلّي المنافسين يخفضوا وهامشك يضيع. ارفع سعرك على الأقل لسعر التكلفة العادلة.','offers');
- add('rush',D.rush||0,3,'اشتريت '+(D.rush||0)+' مرة "فوري +8%" ودفعت علاوة حوالي '+fmt(D.rushPrem||0)+'. اطلب بدري بحد إعادة الطلب بدل الشراء الفوري.','market');
+ add('rush',D.rush||0,3,'اشتريت '+(D.rush||0)+' مرة "فوري +5%" ودفعت علاوة حوالي '+fmt(D.rushPrem||0)+'. اطلب بدري بحد إعادة الطلب بدل الشراء الفوري.','market');
  add('lateBill',D.lateBill||0,1,'فواتير مورد اتسددت متأخرة '+(D.lateBill||0)+' مرة وبسببها اتوقف البيع بالأجل. سدد الفاتورة قبل ميعادها بأسبوع.','market');
  add('thin',D.thin||0,4,'الكاش نزل تحت أجور أسبوعين '+(D.thin||0)+' أسبوع. خد مستخلص عاجل أو قلل المصاريف قبل ما توقع عقد جديد.','fin');
  add('over',D.over||0,3,'المخزن زاد عن طاقته '+(D.over||0)+' أسبوع وده بيكلف مناولة. اشترِ على قد احتياج الأسبوع أو رقّي المخزن.','hq');
@@ -982,6 +1017,96 @@ export function withdrawalRisk(s){
  let atRisk=null;for(const p of s.projects)if(!atRisk||(p.price-p.paid)>(atRisk.price-atRisk.paid))atRisk=p;
  return {weeksLeft:3-(s.debtWeeks||0),name:typeOf(s,atRisk.type).name,client:atRisk.client,
   remaining:Math.round(atRisk.price-atRisk.paid),penalty:Math.round((atRisk.price-atRisk.paid)*0.10),debt:Math.round((s.debt&&s.debt.bal)||0)};}
+// ---- decision cards: one-line actionable alerts for the home strip. Pure reads — every money
+// action carries its cost and the UI asks for confirmation before running it. A card stays visible
+// until its condition clears (delivery arrives, order placed, cash recovered); there is no dismiss.
+export function decisionCards(s){
+ const out=[];
+ if(s.sector!=='contracting')return out;
+ const price=m=>itemPrice(s,m),disc=m=>buyDisc(s,m),unit=m=>PRICES.items[m].unit;
+ const F=materialForecast(s,3);
+ const byMat={};if(F)for(const r of F.rows)byMat[r.id]=r;
+ // verified net gap before a given week: per-week shortfalls already net carried stock and contracted
+ // deliveries, so summing the short weeks before the revised arrival gives the true cover quantity.
+ const gapBefore=(mat,wk)=>{const r=byMat[mat];if(!r)return 0;let g=0;for(const p of r.per)if(p.week<wk)g+=p.short;return Math.ceil(g-1e-9);};
+ // 1) late supplier orders, merged with that material's shortage card. Compensation is owed to the
+ // player; the cover suggestion is only the net gap before the revised arrival — never the whole
+ // shipment, which still arrives. No gap, no purchase recommendation.
+ const lateMats=new Set();
+ for(const o of (s.orders||[])){if(!o.late||o.covered)continue;
+  lateMats.add(o.mat);
+  const gap=gapBefore(o.mat,o.arrive),u=unit(o.mat);
+  const card={k:'lateOrd-'+o.mat,sev:95,tone:'bad',mat:o.mat,tab:'market',
+   title:'شحنة '+PRICES.items[o.mat].label+' اتأخرت',
+   line:'التعويض '+fmt(o.pen||0)+' لصالحك · التسليم الجديد أسبوع '+o.arrive+(gap>0?' · الفجوة لحد التسليم: '+gap+' '+u:' · مخزونك وطلباتك مغطّية لحد التسليم'),
+   alt:{kind:'wait',label:'استنى التسليم'}};
+  if(gap>0){const cost=Math.round(price(o.mat)*(1-disc(o.mat))*1.05*gap);
+   card.act={kind:'buyNow',mat:o.mat,qty:gap,cost,label:'غطّي '+gap+' '+u+' فورًا',
+    confirm:'تستلم '+gap+' '+u+' '+PRICES.items[o.mat].label+' دلوقتي مقابل '+fmt(cost)+' (+5% علاوة الفورية) — مقدار الفجوة بس. الشحنة الأصلية ('+o.qty+' '+u+') لسه جاية أسبوع '+o.arrive+' وبتعويضها.'};}
+  out.push(card);}
+ // 2) materials the 3-week forecast says will run short (materials with a late-order card are merged above)
+ if(F)for(const r of F.rows){
+  if(lateMats.has(r.id))continue;
+  const first=r.per.find(p=>p.short>1e-7);if(!first)continue;
+  const need=Math.ceil(first.short),lead=r.lead,label=PRICES.items[r.id].label,u=unit(r.id);
+  if(lead>0&&s.week+lead<=first.week){
+   const cost=Math.round(price(r.id)*(1-disc(r.id))*need);
+   out.push({k:'ord-'+r.id,sev:85,tone:'warn',mat:r.id,tab:'market',
+    title:'اطلب '+label+' النهارده',
+    line:'محتاج '+need+' '+u+' أسبوع '+first.week+' · التوريد '+lead+' أسبوع — الطلب العادي لسه هيلحق',
+    act:{kind:'buy',mat:r.id,qty:need,cost,label:'اطلب '+need+' '+u,
+     confirm:'عقد توريد '+need+' '+u+' '+label+' بـ '+fmt(cost)+' — التسليم المتفق عليه أسبوع '+(s.week+lead)+' بشرط جزائي عن التأخير.'},
+    alt:{kind:'wait',label:'استنى'}});}
+  else{
+   const cost=Math.round(price(r.id)*(1-disc(r.id))*1.05*need);
+   out.push({k:'rush-'+r.id,sev:90,tone:'bad',mat:r.id,tab:'market',
+    title:label+' مش هيلحق',
+    line:'محتاج '+need+' '+u+' أسبوع '+first.week+(lead>0?' · التوريد العادي ('+lead+' أسبوع) هيتأخر':' · مفيش مخزون يكفي'),
+    act:{kind:'buyNow',mat:r.id,qty:need,cost,label:'فوري +5%',
+     confirm:'تستلم '+need+' '+u+' '+label+' فورًا مقابل '+fmt(cost)+' (+5% علاوة الفورية).'},
+    alt:{kind:'wait',label:'استنى'}});}}
+ // 3) withdrawal countdown: act before advancing the week
+ const W=withdrawalRisk(s);
+ if(W)out.push({k:'wd',sev:100,tone:'bad',tab:'fin',
+  title:'سحب «'+W.name+'» بعد '+W.weeksLeft+' أسبوع تعثر',
+  line:'الغرامة ~'+fmt(W.penalty)+' · المديونية '+fmt(W.debt)+' — دبّر كاش قبل «قدّم أسبوع»',
+  act:{kind:'goEmerg',label:'تمويل طارئ فوري'},
+  alt:{kind:'go',tab:'fin',label:'خصم مستخلص'}});
+ // 4) thin cash runway (when no withdrawal countdown is already showing)
+ const L=liquidity(s);
+ if(!W&&L.low)out.push({k:'liq',sev:80,tone:'warn',tab:'fin',
+  title:'الكاش يكفي '+Math.max(0,L.runway).toFixed(1)+' أسبوع بس',
+  line:'مستحقاتك عند العملاء '+fmt(L.rc)+' — وصّل كاش قبل ما المصاريف تسبقك',
+  act:{kind:'goEmerg',label:'تمويل طارئ'},
+  alt:{kind:'go',tab:'fin',label:'الحسابات'}});
+ // 5) overdue client claims
+ const RC=receivablesList(s).list.filter(r=>r.late);
+ if(RC.length)out.push({k:'cl',sev:70,tone:'warn',tab:'fin',
+  title:'مستخلصات متأخرة بـ '+fmt(RC.reduce((a,x)=>a+x.amt,0)),
+  line:RC[0].name+' — '+RC[0].client+' · التحصيل بيتحدد من الحسابات',
+  alt:{kind:'go',tab:'fin',label:'افتح الحسابات'}});
+ // 6) stuck projects
+ for(const p of s.projects){if(!p.stuck)continue;
+  out.push({k:'stuck-'+p.id,sev:88,tone:'bad',tab:p.stuck==='خامات'?'market':'staff',
+   title:typeOf(s,p.type).name+' واقف — '+(p.stuck==='خامات'?'نقص خامات':'نقص عمالة'),
+   line:p.stuck==='خامات'?'اشتري الناقص من السوق عشان الشغل يمشي':'عيّن أو قلل المشاريع المتزامنة',
+   alt:{kind:'go',tab:p.stuck==='خامات'?'market':'staff',label:p.stuck==='خامات'?'افتح السوق':'افتح الموظفين'}});}
+ // 7) overdue supplier bills: stop the deferred-sale freeze before it starts
+ const lateBills=(s.bills||[]).map((b,i)=>({b,i})).filter(x=>x.b.due<=s.week);
+ if(lateBills.length){const x=lateBills[0];
+  out.push({k:'bill-'+x.i,sev:75,tone:'warn',tab:'market',
+   title:'فاتورة '+PRICES.items[x.b.mat].label+' مستحقة',
+   line:fmt(x.b.amt)+(lateBills.length>1?' · وفيه '+(lateBills.length-1)+' كمان':'')+' — التأخير بيوقف البيع بالأجل 8 أسابيع',
+   act:{kind:'payBill',i:x.i,cost:x.b.amt,label:'سدد '+fmt(x.b.amt),
+    confirm:'سداد فاتورة '+PRICES.items[x.b.mat].label+' ×'+x.b.qty+' بـ '+fmt(x.b.amt)+' من الكاش دلوقتي.'},
+   alt:{kind:'wait',label:'استنى'}});}
+ // 8) work waiting for the player's approval on site
+ let gates=0;for(const p of s.projects)for(const e of elements(s,p))if(e.state==='ready')gates++;
+ if(gates)out.push({k:'gates',sev:60,tone:'info',tab:'work',
+  title:gates+' بند جاهز للصب/الاعتماد',
+  line:'كل تأخير في الاعتماد بيكلف نص أسبوع من الشغل',
+  alt:{kind:'go',tab:'work',label:'افتح الشغل'}});
+ return out.sort((a,b)=>b.sev-a.sev).slice(0,5);}
 // Same-week funding, priced higher than the regular loan (which is 0.6%/week + 2% fee and refuses debt):
 // 1) emergency finance secured by pending claims — cash now, 5% fee added to the balance, 2%/week
 //    capitalized until repaid;
@@ -1137,6 +1262,16 @@ export function weekDigest(s){const h=s.history;if(!h.length)return null;const r
 // Storage footprint per unit, lead time in weeks per material (contracting supply chain).
 export const MAT_FP={steel:1,cement:1,agg:2,sand:2,form:1,bricks:1,finish:1,meat:0,chicken:0,veg:0,dry:0,pack:0,conc:2};
 export const MAT_LEAD={steel:2,cement:1,agg:1,sand:1,form:1,bricks:1,finish:1}; // restaurant materials: instant (fresh goods)
+export function storagePreview(s,m,q,arriveWk){
+ const fp=MAT_FP[m]||0;if(!fp||!q)return null;const cap=whCap(s);
+ const at=arriveWk||s.week;const inc=(s.orders||[]).filter(o=>!o.covered&&(o.arrive||0)<=at);
+ const feeFor=eq=>{let load=stockLoad(s)+eq*fp;for(const o of inc)load+=(o.qty||0)*(MAT_FP[o.mat]||0);
+  if(load<=cap)return {load,fee:0};const r=(load-cap)/load;let xv=eq*fp*r*itemPrice(s,m);
+  for(const k in s.inv)xv+=(s.inv[k]||0)*(MAT_FP[k]||0)*r*itemPrice(s,k);
+  for(const o of inc)xv+=(o.qty||0)*(MAT_FP[o.mat]||0)*r*itemPrice(s,o.mat);
+  return {load,fee:Math.round(Math.min(xv*0.01,wageWeek(s)))};};
+ const w=feeFor(q),b=feeFor(0);
+ return {load:Math.round(w.load),baseLoad:Math.round(b.load),cap,fee:w.fee,baseFee:b.fee,inc:Math.max(0,w.fee-b.fee)};}
 export const whCap=s=>40+30*hqLvl(s,'wh');
 export const stockLoad=s=>{let v=0;for(const m in s.inv)v+=(s.inv[m]||0)*(MAT_FP[m]||0);return v;};
 export const reorderPoint=(s,m)=>Math.ceil(needPerWeek(s,m)*((MAT_LEAD[m]||0)+1));
