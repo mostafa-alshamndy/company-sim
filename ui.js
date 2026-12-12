@@ -37,6 +37,7 @@ function assistantTool(s,name,args){
  return {error:'invalid_arguments'};
 }
 const emptyWiz=()=>({sector:'contracting',cap:1,staff:null,name:''});
+let eventError=null;
 let compareUpgrade=['hq:house','hq:wh'];
 let emergPreview=false;
 let upd={phase:'idle',msg:'',info:null};
@@ -44,9 +45,14 @@ const updateBusy=()=>['checking','downloading','verifying','installing'].include
 const updateStatus=(ph,d)=>{upd.phase=ph;upd.msg=UP.phaseMsg(ph,d);draw();};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BK0='companySimBackup0',BK1='companySimBackup1',BKW='companySimBackupWeek';
-function save(){if(S){S.lastSeen=Date.now();localStorage.setItem(KEY,JSON.stringify(S));
+const SAVE_WARNING='التقدم الجديد مش محفوظ على الجهاز. نزّل ملف حفظ من الإعدادات قبل ما تقفل اللعبة.';
+let saveFailed=false;
+function save(){if(!S)return false;let raw;const lastSeen=S.lastSeen;S.lastSeen=Date.now();
+ try{raw=JSON.stringify(S);localStorage.setItem(KEY,raw);saveFailed=false;}
+ catch(e){S.lastSeen=lastSeen;saveFailed=true;displayToast();return false;}
  try{const bw=Number(localStorage.getItem(BKW)||-1);if(S.week!==bw){const slot=Number(localStorage.getItem(BKW+'s')||0);
-  localStorage.setItem(slot?BK1:BK0,JSON.stringify(S));localStorage.setItem(BKW,String(S.week));localStorage.setItem(BKW+'s',String(1-slot));}}catch(e){}}}
+  localStorage.setItem(slot?BK1:BK0,raw);localStorage.setItem(BKW,String(S.week));localStorage.setItem(BKW+'s',String(1-slot));}}catch(e){}
+ displayToast();return true;}
 function load(){try{return JSON.parse(localStorage.getItem(KEY));}catch(e){return null;}}
 function bkList(){const out=[];for(const[k,tag]of[[BK0,'أ'],[BK1,'ب']]){try{const b=JSON.parse(localStorage.getItem(k));if(b&&typeof b.week==='number'&&b.name)out.push({key:k,tag,week:b.week,name:b.name,ts:b.lastSeen||0});}catch(e){}}return out.sort((a,b)=>b.week-a.week);}
 const ARCH='companySimArchive:';
@@ -133,7 +139,11 @@ const actions={
  urgent(pid){const e=E.urgentInvoice(S,pid);toast(e||'اتقدم مستخلص عاجل، يُصرف الأسبوع الجاي');save();draw();},
  loan(){toast(E.takeLoan(S)||'تم القرض');save();draw();},repay(){toast(E.repayLoan(S)||'تم السداد');save();draw();},payDebt(){toast(E.payDebt(S)||'تم السداد من المديونية');save();draw();},
  awayok(){S.away=null;save();draw();},celeok(){S.cele=[];save();draw();},
- ev(i){const m=E.resolveEvent(S,i);if(drawer==='event')drawer=null;save();toast(m);draw();groqTopup();},
+ ev(i){if(!S?.event)return;const m=E.resolveEvent(S,i);if(!m)return;
+  if(S.event){eventError=S.event;save();draw();toast(m);return;}
+  eventError=null;if(drawer==='event')drawer=null;save();draw();toast(m);groqTopup();},
+ evSkip(){if(!S?.event)return;const opts=E.eventOptions(S.event);if(opts.length&&eventError!==S.event)return;
+  eventError=null;S.event=null;if(drawer==='event')drawer=null;save();draw();toast('اتخطّى الحدث من غير تنفيذ القرار.');},
  groqKeySave(){const el=$('#groqKey');const v=((el&&el.value)||'').replace(/\s+/g,'');
   if(!v)return toast('الصق المفتاح الأول في الخانة');
   if(!v.startsWith('gsk_'))return toast('اللي اتلصق مش مفتاح Groq — المفتاح الصح بيبدأ بـ gsk_ (انسخه من console.groq.com ← API Keys)');
@@ -271,7 +281,10 @@ window.A=(k,...a)=>actions[k](...a);
 function buildStamp(){const sha=String(E.BUILD_SHA||'dev');if(sha==='dev')return 'نسخة تطوير (dev)';
  let tm='';try{const d=new Date(E.BUILD_TIME||'');if(!isNaN(d)){const p=n=>String(n).padStart(2,'0');tm=d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}}catch(e){}
  return 'النسخة '+sha.slice(0,7)+(tm?' · '+tm:'');}
-function displayToast(){const global=$('#toast'),local=$('#dialog-status');global.classList.toggle('on',!!toast.text&&!local);if(local)local.textContent=toast.text||'';global.textContent=toast.text||'';global.style.pointerEvents=toast.act?'auto':'none';global.style.cursor=toast.act?'pointer':'';global.onclick=toast.act||null;}
+function displayToast(){const global=$('#toast'),local=$('#dialog-status');
+ const text=[toast.text||((drawer==='event'&&eventError===S?.event)?'آخر محاولة ما اتنفّذتش. جرّب تاني أو تخطّى الحدث.':null),saveFailed?SAVE_WARNING:null].filter(Boolean).join(' · ');
+ global.classList.toggle('on',!!text&&!local);if(local)local.textContent=text;global.textContent=text;
+ global.style.pointerEvents=toast.act?'auto':'none';global.style.cursor=toast.act?'pointer':'';global.onclick=toast.act||null;}
 function toast(t,act){toast.text=t;toast.act=act||null;displayToast();clearTimeout(toast.h);toast.h=setTimeout(()=>{toast.text='';toast.act=null;displayToast();},act?6000:2600);}
 const openEvent=()=>{if(S&&S.event)actions.tab('event');};
 function bkCard(){if(!bkOffer)return '';return `<div class=card><h3>🛟 استرجاع نسخة احتياطية</h3><p class=warn>مفيش حفظ أساسي سليم — لكن لقينا نسخة احتياطية تلقائية: <b>${esc(bkOffer.name)}</b> · الأسبوع ${bkOffer.week}.</p><button class=big onclick="A('restoreBk','${bkOffer.key}')">استرجاع النسخة الاحتياطية</button><small class=mut>أو ابدأ شركة جديدة من تحت.</small></div>`;}
@@ -288,7 +301,7 @@ function wizard(inPanel=false){const P=SECTORS[wiz.sector];const st=wiz.staff||{
  <button class=big onclick="A('found')">أسس الشركة</button></div>`;}
 function top(){const w=E.wageWeek(S);return `<div class=top><div><small>${S.name} · ${SECTORS[S.sector].levelNames[E.level(S)]}</small><b>الأسبوع ${S.week}</b></div><div><small>الكاش</small><b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b></div><div><small>السمعة</small><b>${Math.round(S.rep)}</b></div><div><small>مصروف/أسبوع</small><b>${fmt(w)}</b></div></div>`;}
 const fold=(id,label,html)=>`<details class=card data-fold="${id}"><summary style="cursor:pointer;padding:8px 0"><b>${label}</b></summary>${html}</details>`;
-function eventPanel(){const evBody=S.event?(S.event.x??S.event.d??''):'';const optLabel=o=>typeof o==='string'?o:String(o&&o.t!=null?o.t:'');return `${S.event?`<div class="card ev"><div class=row style="align-items:flex-start"><img src="${EV_CHAR[S.event.id]||char_advisor}" style="width:56px;height:56px;border-radius:12px;background:#1a2436;flex:none"><div><h3>⚡ ${esc(S.event.t)}</h3><p>${esc(evBody)}</p></div></div>${S.event.tip?`<p class=mut>${esc(S.event.tip)}</p>`:''}${E.eventOptions(S.event).map((o,i)=>`<button class=big onclick="A('ev',${i})">${esc(optLabel(o))}</button>`).join('')}</div>`:''}`;}
+function eventPanel(){const evBody=S.event?(S.event.x??S.event.d??''):'';const optLabel=o=>typeof o==='string'?o:String(o&&o.t!=null?o.t:'');return `${S.event?`<div class="card ev"><div class=row style="align-items:flex-start"><img src="${EV_CHAR[S.event.id]||char_advisor}" style="width:56px;height:56px;border-radius:12px;background:#1a2436;flex:none"><div><h3>⚡ ${esc(S.event.t)}</h3><p>${esc(evBody)}</p></div></div>${S.event.tip?`<p class=mut>${esc(S.event.tip)}</p>`:''}${(()=>{const opts=E.eventOptions(S.event);return opts.map((o,i)=>`<button class=big onclick="A('ev',${i})">${esc(optLabel(o))}</button>`).join('')+(!opts.length||eventError===S.event?`<button class=big onclick="A('evSkip')">تخطّي الحدث وكمّل لعب</button>`:'');})()}</div>`:''}`;}
 function weekPanel(){return `${S.tut?'':`<div class="card ev"><h3>إزاي تلعب</h3><p>١) افتح «العقود» وقدّم سعر.<br>٢) من «السوق» اشتري الخامات المطلوبة.<br>٣) من «الطاقم» ظبط الموظفين.<br>٤) اضغط «قدّم أسبوع» وتابع «الموقع» و«المالية» من نفس الشاشة.<br>السعر المنخفض بيكسب لكن ممكن يخسّرك.</p><button class=big onclick="A('tutok')">فهمت</button></div>`}
 
  ${S.news?`<div class=card><h3>📰 نشرة السوق</h3><p>${esc(S.news)}</p></div>`:''}
@@ -827,14 +840,16 @@ const WS_STYLE=`<style>
 .area-nav{position:fixed;z-index:7;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:5px 5px calc(5px + env(safe-area-inset-bottom));background:#0c1828;border-top:1px solid #46607b}
 .area-nav button{min-width:0;min-height:52px;padding:3px 1px;display:grid;place-content:center;justify-items:center;gap:3px;background:#192b42;border:1px solid #304962;border-radius:10px;font-size:12px;color:#dce8f6;white-space:nowrap}.area-nav button.on,.area-tabs button.on{background:#f7c366;border-color:#ffd991;color:#172434;font-weight:800}.area-nav svg{width:19px;height:19px}.area-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px}.area-tabs button{background:#243a55;font-size:13px;padding:6px}.area-heading{display:flex;justify-content:space-between;align-items:center;gap:6px}.area-heading h2{font-size:18px;margin:0}.area-heading small{font-size:12px}.area-content{display:flow-root;min-width:0}.play{padding-bottom:calc(55px + env(safe-area-inset-bottom))}.play #toast{bottom:70px}.play-tools{display:flex;gap:5px;flex-wrap:wrap}.play-tools button{font-size:12px;background:#1a2a3e;padding:6px 10px}
 body:has(.area-nav) #toast{bottom:calc(68px + env(safe-area-inset-bottom));}
-.play-dialog{background:#142338;color:#eaf1fa;width:min(calc(100% - 16px),540px);max-height:72dvh;padding:0;border:1px solid #48627f;border-radius:18px 18px 10px 10px;margin:auto auto max(8px,env(safe-area-inset-bottom));box-shadow:0 -16px 50px #040b19a0;overflow:hidden}.play-dialog::backdrop{background:#06112287}.play-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#20354e}.play-dialog header h2{font-size:18px;margin:0}.play-dialog header button{font-size:13px}.play-body{overflow:auto;overscroll-behavior:contain;max-height:calc(72dvh - 58px);padding:2px 8px 10px}#dialog-status:not(:empty){background:#f7c366;color:#132032;border-radius:9px;padding:8px}.play-body .card{background:#1e2e44}.play :focus-visible,.play-dialog :focus-visible{outline:2px solid #f7c366;outline-offset:1px}
+.play-dialog{background:#142338;color:#eaf1fa;width:min(calc(100% - 16px),540px);max-height:72dvh;padding:0;border:1px solid #48627f;border-radius:18px 18px 10px 10px;margin:auto auto max(8px,env(safe-area-inset-bottom));box-shadow:0 -16px 50px #040b19a0;overflow:hidden}.play-dialog::backdrop{background:#06112287}.play-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#20354e}.play-dialog header h2{font-size:18px;margin:0}.play-dialog header button{font-size:13px}.play-body{overflow:auto;overscroll-behavior:contain;max-height:calc(72dvh - 58px);padding:2px 8px 10px}#dialog-status:not(:empty){background:#f7c366;color:#132032;border-radius:9px;padding:8px;margin-top:6px}.play-body .card{background:#1e2e44}.play :focus-visible,.play-dialog :focus-visible{outline:2px solid #f7c366;outline-offset:1px}
 
 .market-row,#market-review{--mat:#90c8ff;color:#edf4ff;background:#25354a;background:color-mix(in srgb,var(--mat) 16%,#172438);border:1px solid var(--mat);border-inline-start-width:5px;border-radius:13px;padding:10px;min-width:0}
 .market-row{margin:9px 0 0;display:grid;gap:5px}.market-head,.market-meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}.market-head h4{display:flex;align-items:center;gap:6px;margin:0;color:var(--mat);font-size:17px}.market-head img{width:28px;height:28px;border-radius:7px}.market-head div{font-size:14px;font-weight:700}.market-row small{color:#d5e1ef}.market-meta{font-size:12px}.market-notes,.market-low{font-size:12px}.market-notes a{color:var(--mat)!important}.market-low{color:#ffe4a0!important}
 .market-controls{display:grid;grid-template-columns:auto minmax(56px,1fr);align-items:center;gap:6px;border-top:1px solid #d5e1ef40;padding-top:6px}.market-controls label{color:var(--mat);margin:0;font-size:14px;font-weight:700}.market-controls input{min-width:0;min-height:44px;padding:4px 8px;font-weight:700;text-align:center}.market-controls input,.market-row button{background:#344459;background:color-mix(in srgb,var(--mat) 24%,#18253a);border:1px solid var(--mat);color:#fff}.market-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-column:1/-1;gap:6px}.market-buttons button{padding:4px 2px;font-size:14px;font-weight:700}.market-buttons bdi{display:inline-block}.market-row .market-main,#market-review .market-main{background:var(--mat);color:#101d2e;border:1px solid var(--mat);font-weight:800}
 #market-review{width:min(calc(100% - 24px),400px);max-height:calc(100dvh - 24px);overscroll-behavior:contain;margin:auto;box-shadow:0 12px 50px #040a18a0;padding:16px}#market-review::backdrop{background:#080e1ecc}#market-review h2{color:var(--mat);font-size:23px;margin:2px 0 9px}.market-kicker{font-size:13px;color:#d5e1ef}.market-summary>div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #d5e1ef40;font-size:14px}.market-review-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#market-review :focus-visible{outline:2px solid white;outline-offset:2px}
 </style>`;
-function popup(){if(!Object.hasOwn(DRAWERS,drawer))return '';return `<dialog class=play-dialog data-panel="${drawer}" aria-labelledby=play-panel-title><header><h2 id=play-panel-title>${PANEL_TITLES[drawer]}</h2><button onclick="A('closeDrawer')" aria-label="اقفل النافذة" autofocus>إغلاق ×</button></header><div class=play-body>${DRAWERS[drawer]()}</div><div id=dialog-status role=status style="position:absolute;bottom:7px;inset-inline:8px;z-index:3;text-align:center;pointer-events:none"></div></dialog>`;}
+function popup(){if(!Object.hasOwn(DRAWERS,drawer))return '';
+ const status='<div id=dialog-status role=status></div>';
+ return `<dialog class=play-dialog data-panel="${drawer}" aria-labelledby=play-panel-title><header><h2 id=play-panel-title>${PANEL_TITLES[drawer]}</h2><button onclick="A('closeDrawer')" aria-label="اقفل النافذة" autofocus>إغلاق ×</button></header><div class=play-body>${status}${DRAWERS[drawer]()}</div></dialog>`;}
 function showPopup(root){const d=root.querySelector('.play-dialog');if(!d)return;d.addEventListener('cancel',ev=>{ev.preventDefault();actions.closeDrawer();});d.addEventListener('click',ev=>{if(ev.target!==d)return;const r=d.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)actions.closeDrawer();});d.showModal();}
 const materialNumber=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const planQty=(q,up=false)=>materialNumber.format(up?Math.ceil((q-1e-9)*100)/100:q);
@@ -894,7 +909,7 @@ function drawInner(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig
  for(const el of root.querySelectorAll('details[data-fold]'))el.open=opened.has(el.dataset.fold);
  {const cv=$('#cv');if(cv){if(!scene||scene.cv!==cv){try{scene=createScene(cv);scene.cv=cv;}catch(e){cv.hidden=true;$('.scene-fallback').hidden=false;return;}}
   const p=S.projects.find(x=>x.id===sel)||S.projects[0];
-  const sceneState=JSON.stringify([S.sector,S.week,S.rep,S.staff,S.equip,S.xt,S.builds,S.hq,S.inv,S.orders,S.eqDown,S.delivery,S.weekRep?.walk,S.event?.id,p,selEl]);if(scene.state===sceneState){if(['home','work'].includes(tab))scene.start();else scene.stop();return;}scene.state=sceneState;
+  const sceneState=JSON.stringify([S.sector,S.week,S.rep,S.staff,S.equip,S.xt,S.builds,S.hq,S.inv,S.orders,S.eqDown,S.delivery,S.weekRep?.walk,S.event?.id,p,selEl]);if(scene.state===sceneState){if(['home','work'].includes(tab)&&drawer!=='event')scene.start();else scene.stop();return;}scene.state=sceneState;
   const sceneData={lv:E.level(S),equip:S.equip,staff:Object.values(S.staff).reduce((a,b)=>a+b,0),roles:S.staff,facilities:S.hq?.b,facilityJob:S.hq?.up?.id,inventory:S.inv,orders:S.orders?.length||0,delivery:S.delivery,down:S.eqDown?.until>S.week?S.eqDown.id:null,working:!!p&&!p.hold&&!p.stuck&&!S.event&&!S.stopWeek};
   if(S.sector==='contracting'){const ph={};let fl=3;if(p){const t=E.typeOf(S,p.type);fl=p.type==='building'?3:p.type==='shop'?1:2;const c01=x=>Math.max(0,Math.min(1,x));t.stages.forEach((st,i)=>{const sp=i<p.stage?1:i===p.stage?c01((p.acc||0)/st[1]):0;const n=st[0];if(/الأساس/.test(n)&&/الهيكل/.test(n)){ph.found=c01(sp*2);ph.struct=c01(sp*2-1);}else if(/الحفر|تجهيز/.test(n))ph.exc=sp;else if(/الأساس/.test(n))ph.found=sp;else if(/الهيكل|الأدوار/.test(n))ph.struct=sp;else if(/المباني/.test(n))ph.brick=sp;else if(/المحارة|التشطيب/.test(n))ph.fin=sp;else if(/الواجهات/.test(n))ph.facade=sp;else if(/الاستلام/.test(n))ph.handover=sp;});}
    scene.site(ph,fl,S.equip.includes('crane'),p?p.stage:0,{els:p?E.elements(S,p):[],sel:selEl,stage:p?p.stage:0,...sceneData});}
@@ -905,7 +920,7 @@ function drawInner(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig
    if(k&&k===selEl&&S.sector==='contracting'){const p=S.projects.find(x=>x.id===sel)||S.projects[0];
     if(p){const e=E.elements(S,p).find(x=>x.key===k);
      if(e&&e.state==='ready'){const m=E.manualProjectGate(S,p,k);toast(m||(e.kind==='handover'?'تم طلب الاستلام الابتدائي':'تم اعتماد الصب، الطاقم بدأ'));save();draw();return;}}}
-   if(k&&(S.sector!=='contracting'||p)){selEl=k;actions.tab('work');}});if(['home','work'].includes(tab))scene.start();else scene.stop();}else if(scene){scene.stop();scene=null;}}
+   if(k&&(S.sector!=='contracting'||p)){selEl=k;actions.tab('work');}});if(['home','work'].includes(tab)&&drawer!=='event')scene.start();else scene.stop();}else if(scene){scene.stop();scene=null;}}
 }
 S=load();if(S&&S.v!==E.VERSION)S=null;
 let bkOffer=null;if(!S){const bl=bkList();if(bl.length)bkOffer=bl[0];}if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}if(S&&S.event)drawer='event';draw();

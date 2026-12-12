@@ -500,7 +500,7 @@ function settleSupplierReplacement(s,e,supply){const fee=replacementFee(e.c);if(
  rows.unshift({week:s.week,supply,projectId:e.pid??null,replacementExtra:e.c,oldSupplierDebit:e.c,fee});if(rows.length>20)rows.pop();
  s.log.unshift('تسوية مورد '+supply+': فرق البديل '+fmt(e.c)+' اتخصم من حساب المورد المتأخر. رسوم التدبير '+fmt(fee)+' عليك.');
  return 'اتعاقدت مع مورد جديد. اتخصم فرق السعر '+fmt(e.c)+' من حساب المورد المتأخر؛ دفعت '+fmt(fee)+' رسوم تدبير بس.';}
-export function eventOptions(e){if(!e)return [];const opts=e.o||[];
+export function eventOptions(e){if(!e)return [];const opts=Array.isArray(e.o)?e.o:[];
  return ((e.id==='concrete'||e.id==='supplier')&&opts.length===2&&Number.isFinite(e.c))?[...opts,replacementLabel(e.c)]:opts;}
 // Contextual scenarios extend the same event slot; legacy events and saved options still resolve.
 export const contextualCases=Object.fromEntries(CASES.map(c=>[c[0],c]));
@@ -610,7 +610,7 @@ function applyContext(s,e,i,record){
 function runCaseJobs(s,R){
  const jobs=s.caseJobs||[];if(!jobs.length)return;
  const due=jobs.filter(j=>j.due<=s.week);s.caseJobs=jobs.filter(j=>j.due>s.week);
- for(const j of due){const d=j.data,p=byId(s,d.pid),a=p&&!p.finished?p:null,record=s.decisionLog?.find(x=>x.id===j.decision);let text='';
+ for(const j of due){const d=j.data,p=byId(s,d.pid),a=p&&!p.finished?p:null,record=Array.isArray(s.decisionLog)?s.decisionLog.find(x=>x.id===j.decision):null;let text='';
   switch(j.kind){
   case 'service':text=d.eq&&s.equip.includes(d.eq)?'اكتملت الخدمة الوقائية للمعدة.':'المعدة لم تعد متاحة.';if(d.eq&&s.eqDown?.id===d.eq)s.eqDown=null;break;
   case 'failure':if(!d.eq||!s.equip.includes(d.eq)){text='المعدة غير متاحة؛ العطل لم يُسجّل.';break;}
@@ -645,12 +645,16 @@ function runCaseJobs(s,R){
 }
 
 export function resolveEvent(s,i){const e=s.event,o=eventOptions(e);if(!e||!Number.isInteger(i)||i<0||i>=o.length)return;
+ // Apply once to an isolated copy. If something throws after charging or scheduling, preserve the live decision and balance.
+ try{const draft=JSON.parse(JSON.stringify(s));const msg=resolveEventInner(draft,draft.event,o,i);Object.assign(s,draft);return msg;}
+ catch(err){const log=Array.isArray(s.errLog)?s.errLog:(s.errLog=[]);
+  log.unshift({week:s.week,where:'resolveEvent',id:e.id,err:String(err&&err.message||err).slice(0,240)});log.length=Math.min(log.length,10);
+  return 'القرار ما اتنفّذش بسبب خطأ. مفيش خصم أو متابعة اتسجّلت. جرّب تاني أو تخطّى الحدث.';}}
+function resolveEventInner(s,e,o,i){
  const holdBefore=byId(s,accountEventPid(e))?.hold;
  const before=s.cash,r0=s.rep,m0=morale(s), seq=s.decisionSeq=(s.decisionSeq||0)+1;
  const d={id:seq,event:e.id,week:s.week,title:e.t,choice:o[i]&&typeof o[i]==='object'?o[i].t:o[i],pending:0,outcomes:[]};
- let msg;
- try{msg=contextualCases[e.id]?applyContext(s,e,i,d):EVENTS[e.id]?.apply?.(s,e,i);}
- catch(err){(s.errLog=s.errLog||[]).unshift({week:s.week,where:'resolveEvent',id:e.id,err:String(err&&err.message||err)});if(s.errLog.length>10)s.errLog.pop();msg='حصل خطأ فني في تنفيذ القرار — اتخطّى الحدث عشان اللعبة متقفلش. جرّب تاني لو لسه محتاج قرار.';}
+ const msg=contextualCases[e.id]?applyContext(s,e,i,d):EVENTS[e.id]?.apply?.(s,e,i);
  if(!msg&&!EVENTS[e.id]&&!contextualCases[e.id]){s.log.unshift('حدث قديم مش مدعوم اتخطّى: '+(e.t||e.id));s.event=null;return 'الحدث ده مش متاح في النسخة الحالية — اتخطّى عشان تكمل لعب.';}
  Object.assign(d,{result:msg||'اتنفّذ القرار.',cash:s.cash-before,rep:s.rep-r0,morale:morale(s)-m0});
  const p=byId(s,accountEventPid(e));
@@ -664,7 +668,7 @@ export function resolveEvent(s,i){const e=s.event,o=eventOptions(e);if(!e||!Numb
   projectDecision(p,d);
  }
  const log=s.decisionLog=s.decisionLog||[];log.unshift(d);for(let k=log.length-1;k>=80;k--)if(!log[k].pending)log.splice(k,1);
- s.event=null;s.dir.decisions++;s.log.unshift('حدث: '+e.t+' → '+d.result);return d.result;}
+ s.event=null;s.dir=s.dir||{};s.dir.decisions=(s.dir.decisions||0)+1;(s.log=s.log||[]).unshift('حدث: '+e.t+' → '+d.result);return d.result;}
 
 // ===== HQ campus (Phase 1): 6 buildings, 30 levels each, week-based upgrades, cash speed-ups. Offline-safe: costs are paid up front, timers resolve inside advance(). =====
 export const HQ_B={
