@@ -245,8 +245,8 @@ const actions={
    setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('اتطلب تنزيل ملف الحفظ. راجع تنزيلات المتصفح.');
   }catch(e){if(!/share canceled/i.test(String(e?.message||e)))toast('مقدرناش نجهّز أو نشارك ملف الحفظ. لو المساحة قليلة فضّي مكان بعيد عن ملفات اللعبة وجرّب تاني.');}
   finally{exportBusy=false;}},
- hqUp(id){const e=E.startUpgrade(S,id);toast(e||('تم: '+E.HQ_B[id].name+' في الطريق لمستوى '+((E.hqLvl(S,id)||0)+1)));save();draw();},
- hqSpeed(){const e=E.speedUpgrade(S);toast(e||'تم التسريع، الترقية بتخلص الأسبوع ده');save();draw();},
+ hqUp(id){const e=E.startUpgrade(S,id);toast(e||(E.hqActive(S).some(j=>j.id===id)?'بدأت ترقية ':'اتحجزت ترقية ')+E.HQ_B[id].name);save();draw();},
+ hqSpeed(id){const e=E.speedUpgrade(S,id);toast(e||'تم التسريع. النتيجة بتظهر مع تقديم الأسبوع.');save();draw();},
  async importSave(){const inp=$('#impfile');const f=inp&&inp.files&&inp.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());
   if(!d||typeof d!=='object'||typeof d.week!=='number'||typeof d.cash!=='number'||typeof d.name!=='string'||!d.sector||!SECTORS[d.sector]||!Array.isArray(d.projects)||!d.bids||typeof d.bids!=='object'){toast('ملف الحفظ غير صالح');inp.value='';return;}
@@ -756,13 +756,14 @@ function upgradeRead(x){if(!x)return '';const q=v=>Number(v.toFixed(2));return `
  <p class=mut>${esc(x.benefit)}${x.blocked?' · '+esc(x.blocked):''}</p></div>`;}
 function upgradeCompare(){const opts=E.upgradeOptions(S),distinct=new Set();return `<section class=card data-upgrade-compare><h3>قارن ترقيتين قبل الشراء</h3><p class=mut>الفرق على نفس حجم الشغل واحتياجاته الحالية، مش إيراد متوقع من عقود أو زبائن جدد. الشهر 4.33 أسابيع. العرض لا يخصم فلوس أو نقاط.</p>${[0,1].map(i=>{const x=opts.find(o=>o.kind+':'+o.id===compareUpgrade[i]&&!distinct.has(compareUpgrade[i]))||opts.find(o=>!distinct.has(o.kind+':'+o.id));if(!x)return '';distinct.add(x.kind+':'+x.id);return `<label>الاختيار ${i+1}<select data-upgrade="${i}" onchange="A('upgradePick',${i},this.value)">${opts.map(o=>`<option value="${o.kind}:${o.id}" ${o.id===x.id&&o.kind===x.kind?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>${upgradeRead(x)}`;}).join('')||'<p class=mut>مفيش ترقيات إضافية.</p>'}</section>`;}
 function hq(){const H=E.HQ_B;const lvl=E.hqLvl(S,'office');const tier=Math.min(6,Math.max(1,Math.ceil(Math.max(1,lvl)/5)));const HQIMG=[hq_1,hq_2,hq_3,hq_4,hq_5,hq_6];
- const up=S.hq&&S.hq.up,q=(S.hq&&S.hq.q)||[];
+ const active=E.hqActive(S),q=E.hqQueued(S),cap=E.hqUpgradeLimit(S),unlock=lvl<5?5:lvl<10?10:null;
  const brandCard=`<div class=card style="text-align:center"><h3>هوية الشركة</h3>${(S.logo||S.emblem)?`<img src="${S.logo||S.emblem}" style="width:min(78vw,320px);background:#fff;border-radius:14px;padding:10px;box-sizing:border-box" alt="لوجو ${esc(S.name)}">`:'<p class=mut>ضيف لوجو شركتك من أرشيف الشركة تحت — بيظهر هنا وعلى كل مستنداتك.</p>'}</div>`;
  return brandCard+`<div class=card style="text-align:center"><h3>مقر الشركة</h3><img src="${HQIMG[tier-1]}" style="width:min(78vw,300px);border-radius:14px;background:#1a2436">
  <p class=mut>${lvl===0?'مكتب مستأجر بسيط — رقّي مباني المقر عشان تفتح مزايا أقوى، والمقر نفسه بيكبر مع مستوى المكتب الإداري':'المكتب الإداري مستوى '+lvl+' من '+E.HQ_MAX}</p>
- ${up?`<div class="card ev" style="margin:8px 0"><h4>🚧 ترقية جارية: ${H[up.id].name} ← مستوى ${up.target}</h4><p>بتخلص أسبوع ${up.due} (باقي ${Math.max(0,up.due-S.week)} أسبوع)</p><button onclick="A('hqSpeed')">⚡ تسريع (${fmt(E.hqSpeedCost(S))})</button></div>`:''}
- ${q.length?`<p class=mut>في الانتظار: ${H[q[0].id].name} ← مستوى ${q[0].target}</p>`:''}</div>
- <div class=card><h3>المباني</h3>${Object.entries(H).map(([id,B])=>{const l=E.hqLvl(S,id);const maxed=l>=E.HQ_MAX;const busy=up&&up.id===id;const queued=q.some(x=>x.id===id);
+ <section class=card data-hq-jobs><h3>ترقيات المقر</h3><p><b>الترقيات الشغّالة: <bdi>${active.length} / ${cap}</bdi></b></p><p class=mut>${unlock?'المكتب الإداري مستوى '+unlock+' يفتح '+(cap===1?'ترقيتين متزامنتين.':'٣ ترقيات متزامنة.'):'وصلت لأقصى عدد من الترقيات المتزامنة.'}</p>
+ ${active.map(j=>`<div class="card ev" data-hq-job="${j.id}" style="margin:8px 0"><h4>${H[j.id].name} ← مستوى ${j.target}</h4><p>بتخلص في الأسبوع ${j.due}</p>${j.due>S.week?`<button onclick="A('hqSpeed','${j.id}')">تسريع (${fmt(E.hqSpeedCost(S,j.id))} ج.م)</button>`:'<p class=ok>جاهزة للإكمال مع تقديم الأسبوع</p>'}</div>`).join('')||'<p class=mut>مفيش ترقية شغّالة حالياً.</p>'}
+ ${q.map(j=>`<p class=mut data-hq-queue>في الانتظار (مدفوعة): ${H[j.id].name} ← مستوى ${j.target}</p>`).join('')||'<p class=mut>ممكن تحجز ترقية واحدة لو كل الأماكن مشغولة.</p>'}</section></div>
+ <div class=card><h3>المباني</h3>${Object.entries(H).map(([id,B])=>{const l=E.hqLvl(S,id);const maxed=l>=E.HQ_MAX;const busy=active.some(j=>j.id===id);const queued=q.some(x=>x.id===id);
  return `<div class=line><span>${B.icon} ${B.name} <small>مستوى ${l}</small><br><small class=mut>${B.desc}</small></span>${maxed?'<b class=ok>ماكس ✔</b>':busy?'<b>🚧 بيترقّى</b>':queued?'<b class=mut>في الانتظار</b>':`<button onclick="A('hqUp','${id}')">${fmt(E.hqCost(S,id))} · ${E.hqWeeks(S,id)} أسبوع</button>`}</div>`;}).join('')}</div>
  <div class=card><h3>أثر المقر الحالي</h3><p class=mut>طاقة التنفيذ ×${E.yardMul(S).toFixed(2)} · خصم الخامات ${Math.round(E.buyDisc(S,'sand')*100)}% (خرسانة/حديد ${Math.round(E.buyDisc(S,'conc')*100)}%) · الأجور ×${E.wageMul(S).toFixed(2)} · الصيانة ×${E.upkeepMul(S).toFixed(2)} · أقصى مشاريع متزامنة ${E.maxProjects(S)}</p></div>`+upgradeCompare()+archiveCard();}
 function dash(){const FS=E.finSummary(S),L=E.liquidity(S),CF=E.ledgerSummary(S,12).rows,FC=E.forecast(S,4),PP=E.projectPL(S).filter(x=>x.active);
@@ -922,7 +923,7 @@ function drawInner(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig
  {const cv=$('#cv');if(cv){if(!scene||scene.cv!==cv){try{scene=createScene(cv);scene.cv=cv;}catch(e){cv.hidden=true;$('.scene-fallback').hidden=false;return;}}
   const p=S.projects.find(x=>x.id===sel)||S.projects[0];
   const sceneState=JSON.stringify([S.sector,S.week,S.rep,S.staff,S.equip,S.xt,S.builds,S.hq,S.inv,S.orders,S.eqDown,S.delivery,S.weekRep?.walk,S.event?.id,p,selEl]);if(scene.state===sceneState){if(['home','work'].includes(tab)&&drawer!=='event')scene.start();else scene.stop();return;}scene.state=sceneState;
-  const sceneData={lv:E.level(S),equip:S.equip,staff:Object.values(S.staff).reduce((a,b)=>a+b,0),roles:S.staff,facilities:S.hq?.b,facilityJob:S.hq?.up?.id,inventory:S.inv,orders:S.orders?.length||0,delivery:S.delivery,down:S.eqDown?.until>S.week?S.eqDown.id:null,working:!!p&&!p.hold&&!p.stuck&&!S.event&&!S.stopWeek};
+  const sceneData={lv:E.level(S),equip:S.equip,staff:Object.values(S.staff).reduce((a,b)=>a+b,0),roles:S.staff,facilities:S.hq?.b,facilityJob:E.hqActive(S)[0]?.id,inventory:S.inv,orders:S.orders?.length||0,delivery:S.delivery,down:S.eqDown?.until>S.week?S.eqDown.id:null,working:!!p&&!p.hold&&!p.stuck&&!S.event&&!S.stopWeek};
   if(S.sector==='contracting'){const ph={};let fl=3;if(p){const t=E.typeOf(S,p.type);fl=p.type==='building'?3:p.type==='shop'?1:2;const c01=x=>Math.max(0,Math.min(1,x));t.stages.forEach((st,i)=>{const sp=i<p.stage?1:i===p.stage?c01((p.acc||0)/st[1]):0;const n=st[0];if(/الأساس/.test(n)&&/الهيكل/.test(n)){ph.found=c01(sp*2);ph.struct=c01(sp*2-1);}else if(/الحفر|تجهيز/.test(n))ph.exc=sp;else if(/الأساس/.test(n))ph.found=sp;else if(/الهيكل|الأدوار/.test(n))ph.struct=sp;else if(/المباني/.test(n))ph.brick=sp;else if(/المحارة|التشطيب/.test(n))ph.fin=sp;else if(/الواجهات/.test(n))ph.facade=sp;else if(/الاستلام/.test(n))ph.handover=sp;});}
    scene.site(ph,fl,S.equip.includes('crane'),p?p.stage:0,{els:p?E.elements(S,p):[],sel:selEl,stage:p?p.stage:0,...sceneData});}
   else{const w=E.pack(S).walkin;const covers=S.weekRep?.walk??S.history.find(r=>r.walk!=null)?.walk??S.away?.walk??0;
@@ -935,6 +936,6 @@ function drawInner(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig
    if(k&&(S.sector!=='contracting'||p)){selEl=k;actions.tab('work');}});if(['home','work'].includes(tab)&&drawer!=='event')scene.start();else scene.stop();}else if(scene){scene.stop();scene=null;}}
 }
 S=load();if(S&&S.v!==E.VERSION)S=null;
-let bkOffer=null;if(!S){const bl=bkList();if(bl.length)bkOffer=bl[0];}if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}if(S&&S.event)drawer='event';draw();
+let bkOffer=null;if(!S){const bl=bkList();if(bl.length)bkOffer=bl[0];}if(S){E.catchUp(S,Date.now());save();}if(S&&S.event)drawer='event';draw();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.over){if(E.catchUp(S,Date.now())){save();draw();}}else if(S&&document.visibilityState==='hidden'){save();}});
 window.__build={sha:E.BUILD_SHA,time:E.BUILD_TIME};

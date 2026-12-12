@@ -530,7 +530,7 @@ function caseContext(s,gate){
  if(gate==='lowCash')return wageWeek(s)>0&&s.cash<wageWeek(s)*6?out('احتياطي أقل من ٦ أسابيع'):null;
  if(gate==='restaurant')return pack(s).walkin?out('صالة المطعم'):null;
  if(gate==='overstock')return stockLoad(s)>whCap(s)?out('حمولة '+Math.round(stockLoad(s))+' / '+whCap(s)):null;
- if(gate==='facility')return s.hq?.up&&s.hq.up.due>s.week?out(HQ_B[s.hq.up.id].name):null;
+ if(gate==='facility'){const job=hqActive(s).find(j=>j.due>s.week);return job?out(HQ_B[job.id].name,{upgrade:job.id}):null;}
  if(gate==='hungry')return !working&&s.offers.length?out('لا توجد مشاريع شغالة'):null;
  if(gate==='tax')return (13-s.week%13)%13<3?out('استحقاق أسبوع '+payables(s).taxDueWeek):null;
  if(!pack(s).materials.includes(gate))return null;
@@ -596,7 +596,7 @@ function applyContext(s,e,i,record){
  case 'confirmOrder':{const o=(s.orders||[])[e.order??-1];if(!o)return 'الطلب غير متاح.';supBump(s,o.mat,2);return 'تأكيد عند المورد؛ سجل العلاقة +2. '+track('supplier',{mat:o.mat});}
  case 'billWatch':return track('bills');
  case 'supplierWatch':return track('supplier',{mat:(s.orders||[])[e.order??-1]?.mat});
- case 'facilityWatch':return track('facility',{upgrade:s.hq?.up?.id},2);
+ case 'facilityWatch':return track('facility',{upgrade:e.upgrade??hqActive(s)[0]?.id},2);
  case 'warehouseWatch':return track('warehouse');
  case 'taxWatch':return track('tax',{},Math.max(1,payables(s).taxDueWeek-s.week+1));
  case 'interestWatch':return track('interest');
@@ -630,7 +630,7 @@ function runCaseJobs(s,R){
   case 'warehouse':text='حمولة '+Math.round(stockLoad(s))+' مقابل سعة '+whCap(s)+'.';break;
   case 'bills':text='ذمم الموردين عند المتابعة '+fmt(billsOut(s))+' ج.م.؛ المتأخر '+(s.bills||[]).filter(b=>b.due<=s.week).length+'.';break;
   case 'supplier':text=d.mat?'العلاقة مع مورد '+PRICES.items[d.mat].label+': '+supRel(s,d.mat)+'/100.':'مافيش مورد مسجّل للمتابعة.';break;
-  case 'facility':text=d.upgrade?'المبنى عند المستوى '+hqLvl(s,d.upgrade)+(s.hq?.up?.id===d.upgrade?' والترقية لسه شغالة.':'.'):'لا ترقية مسجلة.';break;
+  case 'facility':text=d.upgrade?'المبنى عند المستوى '+hqLvl(s,d.upgrade)+(hqActive(s).some(j=>j.id===d.upgrade)?' والترقية لسه شغالة.':'.'):'لا ترقية مسجلة.';break;
   case 'claim':{const c=p?.claims?.[d.ci];text=c?(c.paid?'اتحصّل '+fmt(c.amt)+' ج.م. أسبوع '+c.paidWeek+'.':'المستخلص لسه مفتوح وموعده أسبوع '+c.due+'.'):'المستخلص غير متاح.';}break;
   case 'tax':text='استحقاق الضريبة المقدر الآن '+fmt(payables(s).taxEst)+' ج.م.؛ الرصيد '+fmt(s.cash)+' ج.م.';break;
   case 'interest':text='رصيد أصل القرض '+fmt(s.loan?.bal||0)+' ج.م. عند المتابعة.';break;
@@ -679,7 +679,7 @@ export const HQ_B={
  wksh:{name:'الورشة',icon:'🔧',base:55000,g:1.22,desc:'-2% صيانة المعدات لكل مستوى (حتى 50%).'},
  house:{name:'سكن العمال',icon:'🏠',base:65000,g:1.22,desc:'-1% أجور لكل مستوى (حتى 25%)، ومعنويات أعلى.'}};
 export const HQ_MAX=30;
-export const hqLvl=(s,id)=>(s.hq&&s.hq.b[id])||0;
+export const hqLvl=(s,id)=>s.hq?.b?.[id]||0;
 export function hqCost(s,id){const B=HQ_B[id];return Math.round(B.base*Math.pow(B.g,hqLvl(s,id))/1000)*1000;}
 export function hqWeeks(s,id){return 1+Math.floor(hqLvl(s,id)/5);}
 export const officeBonus=s=>Math.floor(hqLvl(s,'office')/5);
@@ -689,25 +689,45 @@ export const buyDisc=(s,m)=>{let d=Math.min(0.15,0.005*hqLvl(s,'wh'));if(m==='co
 export const upkeepMul=s=>1-Math.min(0.5,0.02*hqLvl(s,'wksh'));
 export const wageMul=s=>1-Math.min(0.25,0.01*hqLvl(s,'house'));
 export const spoilMul=s=>1-Math.min(0.6,0.02*hqLvl(s,'wh'));
-export function startUpgrade(s,id){if(!HQ_B[id])return 'المبنى غير موجود';s.hq=s.hq||{b:{},up:null,q:[]};
+// Office levels coordinate new upgrade crews; a paid legacy reservation keeps
+// its original place behind the job it was booked after, with no second charge.
+const hqLimitAt=l=>l>=10?3:l>=5?2:1;
+export const hqUpgradeLimit=s=>hqLimitAt(hqLvl(s,'office'));
+export const hqActive=s=>Array.isArray(s.hq?.active)?s.hq.active:s.hq?.up?[s.hq.up]:[];
+export const hqQueued=s=>Array.isArray(s.hq?.q)?s.hq.q:[];
+function hqState(s){
+ const h=s.hq??={b:{},active:[],q:[]};h.b??={};h.q=hqQueued(s);
+ if(!Array.isArray(h.active)){
+  h.active=h.up?[h.up]:[];
+  if(h.up&&h.q[0])h.q[0]={...h.q[0],waitFor:h.up.id};
+ }
+ delete h.up;return h;
+}
+function startHqJob(s,h,job){const {waitFor,...j}=job;j.due=s.week+j.weeks;h.active.push(j);
+ s.log.unshift('بدأت ترقية '+HQ_B[j.id].name+' لمستوى '+j.target+' ('+fmt(j.cost)+')');}
+function fillHqSlot(s,h){const q=h.q[0];if(q&&h.active.length<hqUpgradeLimit(s)&&!h.active.some(j=>j.id===q.waitFor))startHqJob(s,h,h.q.shift());}
+export function startUpgrade(s,id){if(!Object.hasOwn(HQ_B,id))return 'المبنى غير موجود';const h=hqState(s);
  if(hqLvl(s,id)>=HQ_MAX)return 'وصلت أقصى مستوى ('+HQ_MAX+')';
- if(s.hq.up&&s.hq.up.id===id)return 'المبنى ده بيترقّى بالفعل';
- if(s.hq.q.some(x=>x.id===id))return 'المبنى ده في قائمة الانتظار';
- if(s.hq.q.length>=1)return 'قائمة الانتظار مليانة (ترقية جارية + واحدة محجوزة)';
+ if(h.active.some(j=>j.id===id))return 'المبنى ده بيترقّى بالفعل';
+ if(h.q.some(j=>j.id===id))return 'المبنى ده في قائمة الانتظار';
+ const canStart=h.active.length<hqUpgradeLimit(s);
+ if(!canStart&&h.q.length>=1)return 'كل أماكن الترقيات شغالة، وفيه ترقية محجوزة في الانتظار';
  const c=hqCost(s,id);if(s.cash<c)return 'الكاش مش كفاية ('+fmt(c)+')';
  moveCash(s,-(c),'facility');const job={id,target:hqLvl(s,id)+1,cost:c,weeks:hqWeeks(s,id),due:0};
- if(!s.hq.up){job.due=s.week+job.weeks;s.hq.up=job;s.log.unshift('بدأت ترقية '+HQ_B[id].name+' لمستوى '+job.target+' ('+fmt(c)+')');}
- else s.hq.q.push(job);
+ if(canStart)startHqJob(s,h,job);else h.q.push(job);
  return null;}
-export function hqSpeedCost(s){const u=s.hq&&s.hq.up;if(!u)return 0;const left=Math.max(0,u.due-s.week);return Math.round(u.cost*0.12*left/1000)*1000;}
-export function speedUpgrade(s){const u=s.hq&&s.hq.up;if(!u)return 'مفيش ترقية جارية';const left=u.due-s.week;if(left<=0)return 'الترقية بتخلص دلوقتي';
- const c=hqSpeedCost(s);if(s.cash<c+wageWeek(s)*2)return 'الكاش مش كفاية للتسريع بأمان ('+fmt(c)+')';
+const hqJob=(s,id)=>hqActive(s).find(j=>j.id===id);
+export function hqSpeedCost(s,id){const u=hqJob(s,id);if(!u)return 0;const left=Math.max(0,u.due-s.week);return Math.round(u.cost*0.12*left/1000)*1000;}
+export function speedUpgrade(s,id){hqState(s);const u=hqJob(s,id);if(!u)return 'مفيش ترقية جارية للمبنى ده';
+ if(u.due<=s.week)return 'الترقية بتخلص مع تقديم الأسبوع';
+ const c=hqSpeedCost(s,id);if(s.cash<c+wageWeek(s)*2)return 'الكاش مش كفاية للتسريع بأمان ('+fmt(c)+')';
  moveCash(s,-(c),'facility');u.due=s.week;s.log.unshift('سرّعت ترقية '+HQ_B[u.id].name+' ('+fmt(c)+')');return null;}
-export function tickHQ(s,R){if(!s.hq)return;const u=s.hq.up;
- if(u&&u.due<=s.week){s.hq.b[u.id]=u.target;s.hq.up=null;
-  R.notes.push('🏗️ خلصت ترقية '+HQ_B[u.id].name+' لمستوى '+u.target+'. '+HQ_B[u.id].desc);
-  s.log.unshift('ترقية: '+HQ_B[u.id].name+' أصبح مستوى '+u.target);
-  if(s.hq.q.length){const nxt=s.hq.q.shift();nxt.due=s.week+nxt.weeks;s.hq.up=nxt;}}}
+export function tickHQ(s,R){if(!s.hq)return;const h=hqState(s),done=h.active.filter(j=>j.due<=s.week);
+ h.active=h.active.filter(j=>j.due>s.week);
+ for(const j of done){h.b[j.id]=j.target;
+  R.notes.push('🏗️ خلصت ترقية '+HQ_B[j.id].name+' لمستوى '+j.target+'. '+HQ_B[j.id].desc);
+  s.log.unshift('ترقية: '+HQ_B[j.id].name+' أصبح مستوى '+j.target);}
+ fillHqSlot(s,h);}
 
 // ===== research tree v1 (Phase 1): points from deliveries and level-ups; permanent passive boosts =====
 export const RES_B={
@@ -1294,8 +1314,8 @@ export function upgradePreview(s,kind,id){
  const P=pack(s),copy={...s, hq:{...s.hq,b:{...s.hq?.b}},res:{...s.res,owned:{...s.res?.owned}},equip:[...s.equip]}, metric=(name,before,after,unit='')=>({name,before,after,unit});
  let name,level,next,cost=0,points=0,weeks=0,wait=0,benefit='',blocked='';
  if(kind==='hq'&&HQ_B[id]){
-  name=HQ_B[id].name;level=hqLvl(s,id);next=level+1;if(next>HQ_MAX)return null;cost=hqCost(s,id);weeks=hqWeeks(s,id);wait=Math.max(0,(s.hq?.up?.due||s.week)-s.week);copy.hq.b[id]=next;benefit=HQ_B[id].desc;
-  if(s.hq?.up?.id===id||s.hq?.q?.some(j=>j.id===id))blocked='مجدولة بالفعل';else if(s.hq?.q?.length)blocked='قائمة الانتظار مليانة';
+  name=HQ_B[id].name;level=hqLvl(s,id);next=level+1;if(next>HQ_MAX)return null;cost=hqCost(s,id);weeks=hqWeeks(s,id);const active=hqActive(s),queued=hqQueued(s),full=active.length>=hqUpgradeLimit(s);wait=full?Math.max(1,Math.min(...active.map(j=>j.due-s.week))):0;copy.hq.b[id]=next;benefit=HQ_B[id].desc;
+  if(active.some(j=>j.id===id)||queued.some(j=>j.id===id))blocked='مجدولة بالفعل';else if(full&&queued.length)blocked='قائمة الانتظار مليانة';
  }else if(kind==='res'&&RES_B[id]){
   name=RES_B[id].name;level=s.res?.owned?.[id]||0;next=level+1;if(next>RES_MAX)return null;points=RES_COST[level];copy.res.owned[id]=next;benefit=RES_B[id].desc;if((s.res?.pts||0)<points)blocked='نقاط البحث مش كفاية';
  }else if(kind==='equip'){
@@ -1316,7 +1336,7 @@ export function upgradePreview(s,kind,id){
  const holdMat=P.materials.filter(m=>m!=='conc').reduce((v,m)=>{const q=Math.min(needPerWeek(before,m),needPerWeek(copy,m));return v+q*itemPrice(before,m)*(buyDisc(copy,m)-buyDisc(before,m));},0);
  const fixed=wageA-wageB, weekly=fixed+holdMat;
  const stats=[metric('طاقة الطاقم',capA,capB),metric('معامل سرعة التنفيذ',resSpeed(before),resSpeed(copy),'×'),metric('تشغيل ثابت أسبوعياً',wageA,wageB,' ج.م')];
- if(kind==='hq'&&id==='office')stats.push(metric('أقصى مشاريع متزامنة',maxProjects(before),maxProjects(copy)));
+ if(kind==='hq'&&id==='office')stats.push(metric('أقصى مشاريع متزامنة',maxProjects(before),maxProjects(copy)),metric('ترقيات مقر متزامنة',hqUpgradeLimit(before),hqUpgradeLimit(copy)));
  if(kind==='hq'&&id==='wh')stats.push(metric('مساحة تخزين',whCap(before),whCap(copy)),metric('مضاعف تلف المخزون',spoilMul(before),spoilMul(copy),'×'));
  if(kind==='hq'&&(id==='wh'||id==='plant')||kind==='res'&&id==='proc'){
   const key=id==='plant'?'steel':P.materials.find(m=>m!=='conc');if(PRICES.items[key])stats.push(metric('خصم '+PRICES.items[key].label,buyDisc(before,key)*100,buyDisc(copy,key)*100,'%'));
