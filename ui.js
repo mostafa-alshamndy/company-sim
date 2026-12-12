@@ -109,8 +109,8 @@ const actions={
  closeDrawer(){if(!drawer)return;if(drawer==='assistant'){chatRequest?.abort();chatRequest=null;chatProposal=null;}drawer=null;draw();},
  chooseel(k){selEl=k;actions.tab('work');},
  res(id){const e=E.buyResearch(S,id);toast(e||'✅ اكتمل البحث: '+E.RES_B[id].name+' مستوى '+E.resLvl(S,id));save();draw();},
- next(){if(S.event)return toast('في حدث محتاج قرارك الأول');if(E.weekMaterialPlan(S).some(x=>x.missing>1e-7)){drawer='materialCheck';draw();return;}actions.advanceConfirmed();},
- advanceConfirmed(){if(drawer==='materialCheck')drawer=null;if(S.event)return toast('في حدث محتاج قرارك الأول');E.advance(S);if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}const R=S.weekRep;if(R&&R.cele&&S.cele&&S.cele[0])toast('🎉 '+S.cele[0].name+': اتحصّل '+fmt(S.cele[0].amt));else if(R&&R.rev>0)toast('💰 اتحصّل هذا الأسبوع: '+fmt(R.rev));save();draw();groqTopup();},
+ next(){if(S.event)return toast('في حدث محتاج قرارك الأول — دوس هنا لفتحه',openEvent);if(E.weekMaterialPlan(S).some(x=>x.missing>1e-7)){drawer='materialCheck';draw();return;}actions.advanceConfirmed();},
+ advanceConfirmed(){if(drawer==='materialCheck')drawer=null;if(S.event)return toast('في حدث محتاج قرارك الأول — دوس هنا لفتحه',openEvent);E.advance(S);if(S.event&&!drawer)drawer='event';if(S.pendingNews){S.news=S.pendingNews;S.pendingNews='';}const R=S.weekRep;if(R&&R.cele&&S.cele&&S.cele[0])toast('🎉 '+S.cele[0].name+': اتحصّل '+fmt(S.cele[0].amt));else if(R&&R.rev>0)toast('💰 اتحصّل هذا الأسبوع: '+fmt(R.rev));save();draw();groqTopup();},
  emergShow(){emergPreview=true;draw();},emergHide(){emergPreview=false;draw();},
  emergGo(){emergPreview=false;const e=E.emergencyFinance(S);toast(e||'✅ وصلك التمويل الطارئ — الكاش في حسابك');save();draw();},
  emergRepay(){toast(E.repayEmergency(S)||'تم سداد التمويل الطارئ');save();draw();},
@@ -271,8 +271,9 @@ window.A=(k,...a)=>actions[k](...a);
 function buildStamp(){const sha=String(E.BUILD_SHA||'dev');if(sha==='dev')return 'نسخة تطوير (dev)';
  let tm='';try{const d=new Date(E.BUILD_TIME||'');if(!isNaN(d)){const p=n=>String(n).padStart(2,'0');tm=d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}}catch(e){}
  return 'النسخة '+sha.slice(0,7)+(tm?' · '+tm:'');}
-function displayToast(){const global=$('#toast'),local=$('#dialog-status');global.classList.toggle('on',!!toast.text&&!local);if(local)local.textContent=toast.text||'';global.textContent=toast.text||'';}
-function toast(t){toast.text=t;displayToast();clearTimeout(toast.h);toast.h=setTimeout(()=>{toast.text='';displayToast();},2600);}
+function displayToast(){const global=$('#toast'),local=$('#dialog-status');global.classList.toggle('on',!!toast.text&&!local);if(local)local.textContent=toast.text||'';global.textContent=toast.text||'';global.style.pointerEvents=toast.act?'auto':'none';global.style.cursor=toast.act?'pointer':'';global.onclick=toast.act||null;}
+function toast(t,act){toast.text=t;toast.act=act||null;displayToast();clearTimeout(toast.h);toast.h=setTimeout(()=>{toast.text='';toast.act=null;displayToast();},act?6000:2600);}
+const openEvent=()=>{if(S&&S.event)actions.tab('event');};
 function bkCard(){if(!bkOffer)return '';return `<div class=card><h3>🛟 استرجاع نسخة احتياطية</h3><p class=warn>مفيش حفظ أساسي سليم — لكن لقينا نسخة احتياطية تلقائية: <b>${esc(bkOffer.name)}</b> · الأسبوع ${bkOffer.week}.</p><button class=big onclick="A('restoreBk','${bkOffer.key}')">استرجاع النسخة الاحتياطية</button><small class=mut>أو ابدأ شركة جديدة من تحت.</small></div>`;}
 function wizard(inPanel=false){const P=SECTORS[wiz.sector];const st=wiz.staff||{...P.startStaff};let wage=0,n=0;for(const r in P.roles){wage+=(st[r]||0)*P.roles[r].wage/4.33;n+=st[r]||0;}
  const cap=P.capital[wiz.cap];const need=8*0.6;let cc=0;for(const r of P.needRoles)cc+=(st[r]||0)*P.roles[r].skill;
@@ -287,7 +288,7 @@ function wizard(inPanel=false){const P=SECTORS[wiz.sector];const st=wiz.staff||{
  <button class=big onclick="A('found')">أسس الشركة</button></div>`;}
 function top(){const w=E.wageWeek(S);return `<div class=top><div><small>${S.name} · ${SECTORS[S.sector].levelNames[E.level(S)]}</small><b>الأسبوع ${S.week}</b></div><div><small>الكاش</small><b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b></div><div><small>السمعة</small><b>${Math.round(S.rep)}</b></div><div><small>مصروف/أسبوع</small><b>${fmt(w)}</b></div></div>`;}
 const fold=(id,label,html)=>`<details class=card data-fold="${id}"><summary style="cursor:pointer;padding:8px 0"><b>${label}</b></summary>${html}</details>`;
-function eventPanel(){return `${S.event?`<div class="card ev"><div class=row style="align-items:flex-start"><img src="${EV_CHAR[S.event.id]||char_advisor}" style="width:56px;height:56px;border-radius:12px;background:#1a2436;flex:none"><div><h3>⚡ ${esc(S.event.t)}</h3><p>${esc(S.event.x)}</p></div></div>${S.event.tip?`<p class=mut>${esc(S.event.tip)}</p>`:''}${E.eventOptions(S.event).map((o,i)=>`<button class=big onclick="A('ev',${i})">${esc(o)}</button>`).join('')}</div>`:''}`;}
+function eventPanel(){const evBody=S.event?(S.event.x??S.event.d??''):'';const optLabel=o=>typeof o==='string'?o:String(o&&o.t!=null?o.t:'');return `${S.event?`<div class="card ev"><div class=row style="align-items:flex-start"><img src="${EV_CHAR[S.event.id]||char_advisor}" style="width:56px;height:56px;border-radius:12px;background:#1a2436;flex:none"><div><h3>⚡ ${esc(S.event.t)}</h3><p>${esc(evBody)}</p></div></div>${S.event.tip?`<p class=mut>${esc(S.event.tip)}</p>`:''}${E.eventOptions(S.event).map((o,i)=>`<button class=big onclick="A('ev',${i})">${esc(optLabel(o))}</button>`).join('')}</div>`:''}`;}
 function weekPanel(){return `${S.tut?'':`<div class="card ev"><h3>إزاي تلعب</h3><p>١) افتح «العقود» وقدّم سعر.<br>٢) من «السوق» اشتري الخامات المطلوبة.<br>٣) من «الطاقم» ظبط الموظفين.<br>٤) اضغط «قدّم أسبوع» وتابع «الموقع» و«المالية» من نفس الشاشة.<br>السعر المنخفض بيكسب لكن ممكن يخسّرك.</p><button class=big onclick="A('tutok')">فهمت</button></div>`}
 
  ${S.news?`<div class=card><h3>📰 نشرة السوق</h3><p>${esc(S.news)}</p></div>`:''}
@@ -877,7 +878,8 @@ function playScreen(){const p=S.projects.find(x=>x.id===sel)||S.projects[0], res
  <div class=play-tools><button onclick="A('tab','week')">${S.away?'تفاصيل غيابك ونصايح الأسبوع':'ملخص ونصايح الأسبوع'}</button></div>`:`<section class=area-content data-view-panel="${tab}" aria-label="${areaTitle(tab)}">${PANELS[tab]()}</section>`}${menu}</main>`;
 }
 
-function draw(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig');if(wiz.refSign){const img=new Image();img.onload=()=>{const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);};img.src=wiz.refSign;}}},0);const root=$('#app');if(!S){if(scene){scene.stop();scene=null;}root.innerHTML=wizard();return;}
+function draw(){try{drawInner();}catch(e){(window.__errLog=window.__errLog||[]).unshift(String(e&&e.stack||e));if(window.__errLog.length>10)window.__errLog.pop();if(drawer){drawer=null;try{drawInner();toast('اتصلح خطأ عرض — كمّل لعب عادي');}catch(e2){}}}}
+function drawInner(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig');if(wiz.refSign){const img=new Image();img.onload=()=>{const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);};img.src=wiz.refSign;}}},0);const root=$('#app');if(!S){if(scene){scene.stop();scene=null;}root.innerHTML=wizard();return;}
  if(S.over){const bo=bkList().find(b=>b.week<S.week);if(scene){scene.stop();scene=null;}root.innerHTML=WS_STYLE+top()+(bo?`<div class=card><h3>🛟 فرصة تانية</h3><p>عندك نسخة احتياطية تلقائية من الأسبوع ${bo.week} — ارجع لها وجرّب قرارات مختلفة.</p><button class=big onclick="A('restoreBk','${bo.key}')">استرجاع نسخة الأسبوع ${bo.week}</button></div>`:'')+`<div class="card ev"><h2>${S.over==='insolvent'?'💥 إعسار كامل':'💥 إفلاس'}</h2><p>${S.over==='insolvent'?'المديونية تجاوزت 4 أضعاف رأس المال ومفيش شغل ولا مستحقات تغطيها — دي الحالة الوحيدة اللي بتقفل الشركة.':'الكاش خلص ومقدرتش تسدد الالتزامات بعد '+(S.week-1)+' أسبوع.'}</p><button class=big onclick="A('restart')">ابدأ شركة جديدة</button><button class=big onclick="A('tab','save')">الحفظ والإعدادات</button></div>`+popup();showPopup(root);displayToast();return;}
  const opened=new Set([...root.querySelectorAll('details[open][data-fold]')].map(x=>x.dataset.fold));
  const oldCanvas=scene?.cv;const oldPanel=root.querySelector('.play-body');const oldPanelKey=root.querySelector('.play-dialog')?.dataset.panel;const oldFocus=document.activeElement?.closest('button')?.getAttribute('onclick');const oldScroll=oldPanel?.scrollTop||0;
@@ -906,6 +908,6 @@ function draw(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig');if
    if(k&&(S.sector!=='contracting'||p)){selEl=k;actions.tab('work');}});if(['home','work'].includes(tab))scene.start();else scene.stop();}else if(scene){scene.stop();scene=null;}}
 }
 S=load();if(S&&S.v!==E.VERSION)S=null;
-let bkOffer=null;if(!S){const bl=bkList();if(bl.length)bkOffer=bl[0];}if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}draw();
+let bkOffer=null;if(!S){const bl=bkList();if(bl.length)bkOffer=bl[0];}if(S){E.catchUp(S,Date.now());if(S.lastSeen&&!S.away)S.lastSeen=Date.now();save();}if(S&&S.event)drawer='event';draw();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.over){if(E.catchUp(S,Date.now())){save();draw();}}else if(S&&document.visibilityState==='hidden'){save();}});
 window.__build={sha:E.BUILD_SHA,time:E.BUILD_TIME};

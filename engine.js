@@ -148,7 +148,7 @@ function tryDirectAward(s,R){
  const price=Math.round(fair*(1+margin)/1000)*1000;
  const deadline=Math.round(t.stages.reduce((a,x)=>a+x[1],0)*(1.5+rnd(s)*0.3));
  const client=pick(s,P.clients);
- s.event={id:'award',t:'⭐ إسناد مباشر بفضل سمعتك',d:'العميل '+client+' كلمك مباشرة من غير مناقصة، عشان سمعتك ('+rep+') وشغلك اللي شافه. عارض عليك: '+t.name+' بسعر '+fmt(price)+' — هامش حوالي '+Math.round(margin*100)+'% فوق التكلفة العادلة، ومافيش منافسين. المدة '+deadline+' أسبوع. السمعة الحلوة بتجيب شغل.',o:[{t:'اقبل الإسناد المباشر'},{t:'اعتذر بلباقة'}],awd:{type:t.id,client,gov,price,deadline}};
+ s.event={id:'award',t:'⭐ إسناد مباشر بفضل سمعتك',x:'العميل '+client+' كلمك مباشرة من غير مناقصة، عشان سمعتك ('+rep+') وشغلك اللي شافه. عارض عليك: '+t.name+' بسعر '+fmt(price)+' — هامش حوالي '+Math.round(margin*100)+'% فوق التكلفة العادلة، ومافيش منافسين. المدة '+deadline+' أسبوع. السمعة الحلوة بتجيب شغل.',o:['اقبل الإسناد المباشر','اعتذر بلباقة'],awd:{type:t.id,client,gov,price,deadline}};
  R.notes.push('⭐ إسناد مباشر: '+client+' عرض '+t.name+' بفضل السمعة ('+rep+').');
 }
 export function paySchedule(s,t,price){ // المستخلصات بوزن التكلفة: كل بند يتدفع بنصيبه من تكلفة الشغل الفعلية (خامات بأسعار النهاردة + أجور مدته)، فكل مستخلص يجي بنفس هامش ربح العقد كله
@@ -604,7 +604,7 @@ function applyContext(s,e,i,record){
  case 'cashWatch':return track('cash');
  case 'tightCash':return track('cash',{},2);
  case 'steady':return 'استمر التشغيل بدون صرف أو تعديل.';
- default:throw Error('Unhandled scenario action: '+code);
+ default:return 'القرار ده مش مدعوم في النسخة دي — اتسجّل بدون تأثير.';
  }
 }
 function runCaseJobs(s,R){
@@ -635,7 +635,7 @@ function runCaseJobs(s,R){
   case 'tax':text='استحقاق الضريبة المقدر الآن '+fmt(payables(s).taxEst)+' ج.م.؛ الرصيد '+fmt(s.cash)+' ج.م.';break;
   case 'interest':text='رصيد أصل القرض '+fmt(s.loan?.bal||0)+' ج.م. عند المتابعة.';break;
   case 'cash':text='الرصيد الفعلي عند المتابعة '+fmt(s.cash)+' ج.م.، فواتير موردين '+fmt(billsOut(s))+' ج.م.، معنويات '+morale(s)+'/100.';if(record&&billsOut(s)>0)queueOutcome(s,record,'bills',{},1);break;
-  default:throw Error('Unknown deferred effect: '+j.kind);
+  default:text='متابعة قديمة غير معروفة اتخطّيت.';
   }
   if(record){const owner=byId(s,record.projectId)||(s.withdrawnProjects||[]).find(p=>p.id===record.projectId);
    const projectCopy=owner?.accountDecisions?.find(x=>x.id===record.id);
@@ -647,9 +647,11 @@ function runCaseJobs(s,R){
 export function resolveEvent(s,i){const e=s.event,o=eventOptions(e);if(!e||!Number.isInteger(i)||i<0||i>=o.length)return;
  const holdBefore=byId(s,accountEventPid(e))?.hold;
  const before=s.cash,r0=s.rep,m0=morale(s), seq=s.decisionSeq=(s.decisionSeq||0)+1;
- const d={id:seq,event:e.id,week:s.week,title:e.t,choice:o[i],pending:0,outcomes:[]};
- const msg=contextualCases[e.id]?applyContext(s,e,i,d):EVENTS[e.id]?.apply?.(s,e,i);
- if(!msg&&!EVENTS[e.id]&&!contextualCases[e.id])return 'الحدث ده مش متاح في النسخة الحالية.';
+ const d={id:seq,event:e.id,week:s.week,title:e.t,choice:o[i]&&typeof o[i]==='object'?o[i].t:o[i],pending:0,outcomes:[]};
+ let msg;
+ try{msg=contextualCases[e.id]?applyContext(s,e,i,d):EVENTS[e.id]?.apply?.(s,e,i);}
+ catch(err){(s.errLog=s.errLog||[]).unshift({week:s.week,where:'resolveEvent',id:e.id,err:String(err&&err.message||err)});if(s.errLog.length>10)s.errLog.pop();msg='حصل خطأ فني في تنفيذ القرار — اتخطّى الحدث عشان اللعبة متقفلش. جرّب تاني لو لسه محتاج قرار.';}
+ if(!msg&&!EVENTS[e.id]&&!contextualCases[e.id]){s.log.unshift('حدث قديم مش مدعوم اتخطّى: '+(e.t||e.id));s.event=null;return 'الحدث ده مش متاح في النسخة الحالية — اتخطّى عشان تكمل لعب.';}
  Object.assign(d,{result:msg||'اتنفّذ القرار.',cash:s.cash-before,rep:s.rep-r0,morale:morale(s)-m0});
  const p=byId(s,accountEventPid(e));
  if(p){
