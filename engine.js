@@ -70,6 +70,9 @@ function moveCash(s,amount,kind,projectId=null){
  const item=row.items.find(x=>x.kind===kind&&x.projectId===projectId&&x.side===side);
  if(item){item.amount+=amount;item.count++;}else row.items.push({kind,projectId,side,amount,count:1});
  s.cash=next;row.closing=next;
+ if(projectId!=null&&['invoiceFee','overtime','event','maintenance','supplierReplacement','logistics','supplierRefund'].includes(kind)){
+  const p=byId(s,projectId);if(p)p.accountExtras=(p.accountExtras||0)-amount;
+ }
 }
 const FINANCE_KINDS=new Set(['shortfallFinance','loanPrincipalIn','loanPrincipal','debtPrincipal']);
 export function ledgerSummary(s,n=8){
@@ -126,6 +129,7 @@ export function pickGov(s){const r=rnd(s);const tier=r<0.45?0:r<0.8?1:2;const ks
 export const govOf=p=>GOVS[(p&&p.gov)||'giza']||GOVS.giza;
 export const logWeekFor=p=>Math.round(govOf(p).log1m*(p.price||0)/1e6);
 export const mobCostFor=(s,gov,price)=>Math.round((GOVS[gov]?GOVS[gov].mob:0)*price);
+function bookLogistics(s){for(const p of s.projects){const cost=logWeekFor(p);if(cost)moveCash(s,-cost,'logistics',p.id);}}
 export const logisticsWeek=s=>s.projects.reduce((a,p)=>a+logWeekFor(p),0);
 function tryDirectAward(s,R){
  if(s.over||s.event)return;
@@ -312,10 +316,39 @@ export function produceConc(s){const lvl=hqLvl(s,'plant');if(lvl<1)return 'مح�
  for(const m in need)s.inv[m]=Math.max(0,(s.inv[m]||0)-need[m]);s.inv.conc=(s.inv.conc||0)+10;s.concN++;
  s.log.unshift('إنتاج خرسانة: خلطة 10 م³ من محطتك (مخزون الخرسانة '+Math.round(s.inv.conc)+' م³).');return null;}
 export function openGate(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!e)return 'العنصر مش موجود';if(e.state!=='ready')return 'العنصر لسه مش جاهز للصب';
- const lack=Object.keys(e.mats).filter(m=>(s.inv[m]||0)<e.mats[m]*.5);p.open=p.open||{};p.open[key]=1;return lack.length?'تم اعتماد الصب، بس الخامات ناقصة':null;}
+ const lack=Object.keys(e.mats).filter(m=>(s.inv[m]||0)<e.mats[m]*.5);p.open=p.open||{};p.open[key]=1;
+ return lack.length?'تم اعتماد الصب، بس الخامات ناقصة':null;}
+const isPour=e=>['found','col','slab'].includes(e.kind);
+const projectDecision=(p,d)=>(p.accountDecisions??=[]).unshift(d);
+export function readyPourPlans(s,pid=null){
+ if(s.sector!=='contracting'||s.over)return [];
+ const stock={...s.inv};
+ return s.projects.filter(p=>pid==null||p.id===pid).flatMap(p=>elements(s,p).filter(e=>e.cur&&isPour(e)&&e.state==='ready').map(e=>{
+  // Check stock for the pour portion only, reserving it across the batch. No expected delivery counts as stock.
+  const needed=Object.entries(e.mats).map(([m,n])=>[m,n*(POUR-PREP)/Math.max(resSpeed(s)*(p.quality||1),1e-9)]);
+  const reason=s.event?'في قرار أسبوعي معلّق':s.stopWeek>0||p.hold>0?'الموقع موقوف':capacity(s)<=0?'مفيش طاقم متاح':needed.some(([m,n])=>(stock[m]||0)+1e-9<n)?'الخامات المتاحة مش كفاية':null;
+  if(!reason)for(const [m,n] of needed)stock[m]-=n;
+  return {pid:p.id,key:e.key,kind:e.kind,fl:e.fl,name:typeOf(s,p.type).name,client:p.client,reason};
+ }));
+}
+export function approveReadyPours(s,pid=null,expected=null){
+ const plans=readyPourPlans(s,pid);
+ if(expected&&JSON.stringify(expected)!==JSON.stringify(plans.filter(p=>!p.reason).map(p=>[p.pid,p.key])))return null;
+ for(const plan of plans){if(plan.reason)continue;const p=byId(s,plan.pid);
+  openGate(s,p,plan.key);
+  projectDecision(p,{week:s.week,title:'اعتماد خطة الصب',result:'المساعد اعتمد الخطة بأمرك من غير شراء أو توقيع. التنفيذ حسب الجدول.',tone:'good',element:plan.kind, floor:plan.fl});
+ }
+ return plans;
+}
+export function manualProjectGate(s,p,key){
+ if(!p)return 'المشروع مش موجود';
+ const e=elements(s,p).find(x=>x.key===key),msg=openGate(s,p,key);
+ if(e?.state==='ready')projectDecision(p,{week:s.week,title:isPour(e)?'اعتماد خطة الصب':'طلب الاستلام',result:msg||'اعتمدت البند يدويًا.',tone:msg?'warn':'good',element:e.kind,floor:e.fl});
+ return msg;
+}
 export const speedCost=(s,e)=>{const wg=wageWeek(s);return Math.round(wg*.35+e.weeks*wg*.08);};
 export function expedite(s,p,ci){const c=(p.claims||[])[ci];if(!c||c.paid)return 'المستخلص مش متاح';if(c.exp)return 'طلبت التعجيل قبل كده';if(c.due<=s.week+1)return 'المستخلص هيتصرف الأسبوع الجاي أصلًا';
- const fee=Math.round(c.amt*.02);if(s.cash<fee+wageWeek(s)*1.5)return 'الكاش مش كفاية لرسوم التعجيل ('+fmt(fee)+')';moveCash(s,-(fee),'invoiceFee');c.due-=1;c.exp=1;return null;}
+ const fee=Math.round(c.amt*.02);if(s.cash<fee+wageWeek(s)*1.5)return 'الكاش مش كفاية لرسوم التعجيل ('+fmt(fee)+')';moveCash(s,-(fee),'invoiceFee',p.id);c.due-=1;c.exp=1;projectDecision(p,{week:s.week,title:'تعجيل مستخلص',result:'دفعت '+fmt(fee)+' ج.م. لتقديم الموعد أسبوع.',better:'لو السيولة تغطي الأسبوع، الاستنى يوفر الرسوم.',saving:fee,tone:'warn'});return null;}
 export const expediteFee=c=>Math.round(c.amt*.02);
 export function speedUp(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!e||!e.cur||e.state==='ready'||e.state==='done')return 'مفيش حاجة تتسرّع دلوقتي';
  p.sp=p.sp||{};if(p.sp[key])return 'سرّعت العنصر ده قبل كده';const wg=wageWeek(s);const cost=speedCost(s,e);
@@ -323,7 +356,7 @@ export function speedUp(s,p,key){const e=elements(s,p).find(x=>x.key===key);if(!
  const t=typeOf(s,p.type),st=t.stages[p.stage];const gain=Math.min(.5,e.left)*1;const gateStop=e.gateAcc!=null&&p.acc<e.gateAcc-1e-9?e.gateAcc-p.acc:99;
  const add=Math.min(gain,gateStop,st[1]-p.acc);if(add<=1e-6)return 'مفيش حاجة تتسرّع دلوقتي';
  const need={};for(const m in st[2])need[m]=st[2][m]/st[1]*add;for(const m in need)if((s.inv[m]||0)<need[m])return 'الخامات ناقصة للتسريع';
- for(const m in need)s.inv[m]-=need[m];moveCash(s,-(cost),'overtime',p.id);p.acc+=add;p.sp[key]=1;return null;}
+ for(const m in need){s.inv[m]-=need[m];p.matCost=(p.matCost||0)+need[m]*itemPrice(s,m);}moveCash(s,-(cost),'overtime',p.id);p.acc+=add;p.sp[key]=1;return null;}
 function pendingGates(t,p,st){
  const chunks=chunkList(t,p,p.stage)||[];
  return chunks.filter(x=>x.gate&&!p.open?.[x.key]).map(x=>({key:x.key,g:(x.c0+x.w*PREP)*st[1]}));
@@ -364,7 +397,7 @@ function projectProgress(s,p,capLeft){
  const cur=p.wbs.filter(x=>x.stage===p.stage);
  const old0=p.acc||0;let gates=pendingGates(t,p,st);
  const held=gates.find(x=>Math.abs(old0-x.g)<1e-7);
- if(held){(p.open=p.open||{})[held.key]=1;gates=gates.filter(x=>x!==held);if(!s.offlineMode)p.gateLate=(p.gateLate||0)+1;}
+ if(held){(p.open=p.open||{})[held.key]=1;gates=gates.filter(x=>x!==held);if(!s.offlineMode){p.gateLate=(p.gateLate||0)+1;projectDecision(p,{week:s.week,title:'اعتماد متأخر',result:'الاعتماد اتأجل للدورة التالية؛ طاقة الطاقم للبند اتخفضت للنص في الدورة دي.',better:'اعتمد البند الجاهز قبل تقديم الأسبوع لتجنب خصم الطاقة.',tone:'warn'});}}
  // Carry was already funded and worked in an earlier week. Apply it first, stopping at the next approval.
  const limit=gates.find(x=>x.g>old0+1e-9)?.g??st[1];
  const applyCarry=Math.min(p.carry||0,Math.max(0,limit-old0));
@@ -409,8 +442,8 @@ export const EVENTS={
  viral:{sectors:['restaurants'],tip:'نصيحة المستشار: +4 سمعة مقابل 8000 استثمار ممتاز لو الكاش يسمح؛ السمعة ترفع زبائن الصالة وفرص كسب العقود.',make:s=>sv(s,'viral',{amount:fmt(8000),company:s.name}),apply:(s,e,i)=>{if(i===0&&s.cash>=8000){moveCash(s,-(8000),'event');s.rep+=4;return 'السمعة +4.';}s.rep+=1;return 'السمعة +1 بس.';}},
  award:{when:()=>false,tip:'نصيحة المستشار: الإسناد المباشر جاي من سمعتك بس — هامش أعلى من غير منافسة. اقبله لو عندك طاقة فاضية، واعتذر بلباقة لو مش قادر عشان متضرش العلاقة.',apply:(s,e,i)=>{const a=e.awd;const P=pack(s);
   if(i!==0){s.awdCd=s.week+3;return 'اعتذرت بلباقة. العلاقة محفوظة والسمعة ماتأثرتش.';}
-  const pr={id:s.nid++,type:a.type,client:a.client,gov:a.gov,price:a.price,stage:0,acc:0,paid:0,advance:a.price*P.terms.advance,ret:a.price*P.terms.retention,started:s.week,deadline:a.deadline,snap:[],quality:1,costToDate:0};pr.payAmt=paySchedule(s,typeOf(s,a.type),a.price);
-  s.projects.push(pr);moveCash(s,pr.advance,'contract',pr.id);pr.paid+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});
+  const pr={accountFrom:s.week,id:s.nid++,type:a.type,client:a.client,gov:a.gov,price:a.price,stage:0,acc:0,paid:0,advance:a.price*P.terms.advance,ret:a.price*P.terms.retention,started:s.week,deadline:a.deadline,snap:[],quality:1,costToDate:0};pr.payAmt=paySchedule(s,typeOf(s,a.type),a.price);
+  s.projects.push(pr);e.pid=pr.id;moveCash(s,pr.advance,'contract',pr.id);pr.paid+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});
   const mob=a.gov?mobCostFor(s,a.gov,a.price):0;if(mob>0){moveCash(s,-(mob),'mobilization',pr.id);pr.mobCost=mob;}
   s.awdCd=s.week+6;s.dir.awd=(s.dir.awd||0)+1;s.dir.c=(s.dir.c||0)+1;
   return 'قبلت! المقدم '+fmt(pr.advance)+' دخل حسابك'+(mob>0?' (خصم تجهيز ونقل '+fmt(mob)+')':'')+'. سمعتك ('+Math.round(s.rep)+') جابت الشغل ده من غير منافسة.';}},
@@ -437,8 +470,8 @@ export const EVENTS={
  concrete:{w:0.35,sectors:['contracting'],when:s=>s.projects.some(p=>pourStage(s,p))&&!(s.inv.conc>=10&&hqLvl(s,'plant')>0),tip:'نصيحة المستشار: عقد التوريد فيه شرط جزائي — تفعيله بيخلي المورد يعوضك ويورد الأسبوع الجاي، والتوريد العاجل بفرق سعر بيحافظ على الميعاد والمستخلصات. قارن الفرق بتكلفة أسبوع تأخير ناقص التعويض. لو محطتك جاهزة وعندك خرسانة كفاية، المورد الخارجي مش هيوقفك.',make:s=>{const ps=s.projects.filter(p=>pourStage(s,p));if(!ps.length)return null;const p=pick(s,ps);const st=stageNeed(s,p);const mat=Object.entries(st[2]).filter(([m])=>['cement','sand','agg'].includes(m)).reduce((a,[m,q])=>a+q*itemPrice(s,m)/st[1],0);const c=Math.max(500,Math.round(mat*0.08/100)*100);const v=sv(s,'concrete',{project:typeOf(s,p.type).name,client:p.client,amount:fmt(c)});const credit=Math.round(mat*SUP_PEN_WEEK);return {...v,pid:p.id,stage:p.stage,c,credit,o:['مورد بديل عاجل (فرق '+fmt(c)+' ج.م)','تفعيل الشرط الجزائي (تعويض '+fmt(credit)+' ج.م، تأجيل أسبوع)',replacementLabel(c)]};},
   apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p||(e.stage!=null&&e.stage!==p.stage))return 'الصبة دي مبقتش مطلوبة، مفيش تأثير.';
    if(i===2){const replacement=settleSupplierReplacement(s,e,'الخرسانة');if(replacement)return replacement+' مفيش تأجيل من المورد لو الموقع جاهز.';}
-   if(i===0){if(s.cash<e.c){const comp0=e.credit??Math.round(e.c*0.5);moveCash(s,comp0,'supplierRefund');p.hold=(p.hold||0)+1;return 'الكاش مش كفاية للتوريد العاجل — فعّلت الشرط الجزائي: المورد دفع تعويض '+fmt(comp0)+' والصبة اتأجلت أسبوع.';}moveCash(s,-(e.c),'maintenance');return 'دفعت '+fmt(e.c)+' وحجزت مورد بديل. الصب يكمل في معاده لو تجهيزات الموقع والخامات جاهزة.';}
-   const comp=e.credit??Math.round(e.c*0.5);moveCash(s,comp,'supplierRefund');p.hold=(p.hold||0)+1;s.log.unshift('شرط جزائي على مورد الخرسانة: تعويض '+fmt(comp)+' عن تأخير صبة '+typeOf(s,p.type).name+'.');
+   if(i===0){if(s.cash<e.c){const comp0=e.credit??Math.round(e.c*0.5);moveCash(s,comp0,'supplierRefund',p.id);p.hold=(p.hold||0)+1;return 'الكاش مش كفاية للتوريد العاجل — فعّلت الشرط الجزائي: المورد دفع تعويض '+fmt(comp0)+' والصبة اتأجلت أسبوع.';}moveCash(s,-(e.c),'maintenance',p.id);return 'دفعت '+fmt(e.c)+' وحجزت مورد بديل. الصب يكمل في معاده لو تجهيزات الموقع والخامات جاهزة.';}
+   const comp=e.credit??Math.round(e.c*0.5);moveCash(s,comp,'supplierRefund',p.id);p.hold=(p.hold||0)+1;s.log.unshift('شرط جزائي على مورد الخرسانة: تعويض '+fmt(comp)+' عن تأخير صبة '+typeOf(s,p.type).name+'.');
    return (i===2?'الكاش مش كفاية لرسوم الاستبدال. ':'')+'فعّلت الشرط الجزائي: المورد دفع تعويض '+fmt(comp)+' والتوريد اتأكد للأسبوع الجاي (وقف أسبوع).';}},
  equip:{w:0.5,sectors:['contracting'],when:s=>s.projects.length>0,tip:'نصيحة المستشار: الإصلاح الفوري غالبًا أوفر من نقص الطاقة أسبوعين لو عندك مشاريع شغالة، لأن الأجور بتتدفع سواء اشتغلنا أو لأ. رقّي الورشة عشان تقلل الصيانة.',make:s=>{const c=Math.round((6000+s.week*150)/1000)*1000;const v=sv(s,'equip',{amount:fmt(c)});return {...v,c};},
   apply:(s,e,i)=>{if(i===0){if(s.cash<e.c){s.equipDown=2;return 'الكاش مش كفاية للإصلاح الفوري — الطاقة هتقل أسبوعين.';}moveCash(s,-(e.c),'maintenance');return 'اتصلحت فورًا ('+fmt(e.c)+').';}s.equipDown=2;return 'الطاقة أقل 15% لمدة أسبوعين لحد ما المعدة تتصلح.';}},
@@ -446,7 +479,7 @@ export const EVENTS={
   apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص.';
    if(i===0){if(p.wbs)for(const x of p.wbs){if(x.stage===p.stage&&!x.done){x.acc*=0.5;}}p.acc=(p.acc||0)*0.5;s.rep=clamp(s.rep+1,0,100);return 'أعدت التنفيذ بشكل سليم — السمعة +1، وتقدم المرحلة نزل للنص.';}
    if(s.cash<e.c){if(p.wbs)for(const x of p.wbs){if(x.stage===p.stage&&!x.done){x.acc*=0.5;}}p.acc=(p.acc||0)*0.5;return 'الكاش مش كفاية للتسوية — اضطررت لإعادة التنفيذ.';}
-   moveCash(s,-(e.c),'event');return 'اتفقت مع الاستشاري ('+fmt(e.c)+') والبند اتقبل.';}},
+   moveCash(s,-(e.c),'event',p.id);return 'اتفقت مع الاستشاري ('+fmt(e.c)+') والبند اتقبل.';}},
  raise:{w:0.5,when:s=>{ensureRoster(s);return s.emps.length>0;},tip:'نصيحة المستشار: الموافقة على علاوة فردية (~8% مرتبه) بتحافظ على أعلى مهارة عندك وترفع المعنويات؛ الرفض أوفر كاش بس بيخفض المعنويات، وتاني رفض لنفس الشخص بيعني استقالة. قارن تكلفة العلاوة السنوية بتكلفة تدريب بديل جديد.',make:s=>{const P=pack(s);const es=s.emps.filter(e=>s.week>=(e.raiseCd||0));const e=(es.length?es:s.emps).slice().sort((a,b)=>b.skill-a.skill||a.id-b.id)[0];e.raiseCd=s.week+14;const nw=Math.round(P.roles[e.role].wage/4.33*e.wMul*1.08);const v=sv(s,'raise',{name:e.name,role:P.roles[e.role].name,skill:Math.round(e.skill*100)+'%',wage:fmt(nw)});return {...v,empId:e.id};},
   apply:(s,e,i)=>{const P=pack(s);const emp=(s.emps||[]).find(x=>x.id===e.empId);if(!emp)return 'الموظف مشي أصلًا.';
    if(i===0){emp.wMul=Math.round(emp.wMul*1.08*100)/100;emp.ref=0;s.morale=Math.min(100,morale(s)+3);return 'وافقت على علاوة '+emp.name+' (مرتبه بقى '+fmt(Math.round(P.roles[emp.role].wage/4.33*emp.wMul))+'/أسبوع). المعنويات ارتفعت.';}
@@ -455,7 +488,7 @@ export const EVENTS={
    return 'رفضت العلاوة. '+emp.name+' هيكمل بعقده الحالي، بس متضايق — رفض تاني عند التجديد هيعني رحيل.';}},
  subcon:{w:0.5,sectors:['contracting'],when:s=>s.projects.length>0,tip:'نصيحة المستشار: العقد الموقّع مع مقاول الباطن فيه شرط جزائي — تطبيقه بيرجعه للجدول بوقف أسبوع واحد من غير ما تدفع مليم. بدل التسريع أسرع بس بفلوس.',make:s=>{const p=pick(s,s.projects);const c=Math.max(5000,Math.round(p.price*0.02/1000)*1000);const v=sv(s,'subcon',{project:typeOf(s,p.type).name,client:p.client,amount:fmt(c)});return {...v,pid:p.id,c};},
   apply:(s,e,i)=>{const p=s.projects.find(x=>x.id===e.pid);if(!p)return 'المشروع خلص خلاص.';
-   if(i===0){if(s.cash<e.c){p.hold=(p.hold||0)+2;return 'الكاش مش كفاية لبدل التسريع — وقف أسبوعين.';}moveCash(s,-(e.c),'overtime');return 'مقاول الباطن رجع للجدول ('+fmt(e.c)+').';}
+   if(i===0){if(s.cash<e.c){p.hold=(p.hold||0)+2;return 'الكاش مش كفاية لبدل التسريع — وقف أسبوعين.';}moveCash(s,-(e.c),'overtime',p.id);return 'مقاول الباطن رجع للجدول ('+fmt(e.c)+').';}
    if(i===1){p.hold=(p.hold||0)+1;return 'طبّقت الشرط الجزائي في العقد — مقاول الباطن اتنبه ورجع يشتغل (وقف أسبوع واحد بس، ومن غير ما تدفع).';}
    p.hold=(p.hold||0)+2;return 'المشروع واقف أسبوعين بسبب مقاول الباطن.';}}};
 export function needPerWeek(s,m){let n=0;for(const p of s.projects){const st=stageNeed(s,p);if(st[2][m])n+=st[2][m]/st[1];}const w=pack(s).walkin;if(w&&w.matPerCover[m])n+=seatsOf(s)*w.turns*7*0.6*w.matPerCover[m];return n;}
@@ -471,7 +504,7 @@ export function eventOptions(e){if(!e)return [];const opts=e.o||[];
  return ((e.id==='concrete'||e.id==='supplier')&&opts.length===2&&Number.isFinite(e.c))?[...opts,replacementLabel(e.c)]:opts;}
 // Contextual scenarios extend the same event slot; legacy events and saved options still resolve.
 export const contextualCases=Object.fromEntries(CASES.map(c=>[c[0],c]));
-const byId=(s,id)=>[...s.projects,...s.done].find(p=>p.id===id);
+const byId=(s,id)=>id==null?undefined:s.projects.find(p=>p.id===id)||s.done.find(p=>p.id===id);
 function caseContext(s,gate){
  const working=s.projects.find(p=>stageNeed(s,p));
  const overdue=s.projects.find(p=>s.week>=p.started+p.deadline-3);
@@ -517,10 +550,15 @@ function queueOutcome(s,record,kind,data={},delay=1){
  const due=s.week+delay;jobs.push({decision:record.id,kind,due,data});record.pending=(record.pending||0)+1;
  return 'متابعة أسبوع '+due+'.';
 }
+function accountEventPid(e){
+ const gate=contextualCases[e.id]?.[1];
+ if(gate==='claim')return e.claim?.[0];
+ return ['project','lateProject','largeProject'].includes(gate)||['award','concrete','subcon','consult'].includes(e.id)?e.pid:undefined;
+}
 function applyContext(s,e,i,record){
  const code=e.codes[i],p=byId(s,e.pid),active=p&&!p.finished?p:null;
  const result=(msg)=>msg||'اتنفّذ القرار.';
- const funded=(n,k='event')=>{if(s.cash-n<wageWeek(s)*1.5)return false;moveCash(s,-n,k,e.pid);return true;};
+ const funded=(n,k='event')=>{if(s.cash-n<wageWeek(s)*1.5)return false;moveCash(s,-n,k,accountEventPid(e)??null);return true;};
  const fail='القرار ما اتنفذش: الرصيد ما يغطيش التكلفة مع احتياطي الأجور.';
  const track=(k,data={},n=1)=>queueOutcome(s,record,k,{pid:e.pid,eq:e.eq,...data},n);
  const onClaim=(f)=>{const q=e.claim&&byId(s,e.claim[0]);return q?result(f(q,e.claim[1])):'مفيش مستخلص مؤهل دلوقتي.';};
@@ -599,17 +637,30 @@ function runCaseJobs(s,R){
   case 'cash':text='الرصيد الفعلي عند المتابعة '+fmt(s.cash)+' ج.م.، فواتير موردين '+fmt(billsOut(s))+' ج.م.، معنويات '+morale(s)+'/100.';if(record&&billsOut(s)>0)queueOutcome(s,record,'bills',{},1);break;
   default:throw Error('Unknown deferred effect: '+j.kind);
   }
-  if(record){record.pending=Math.max(0,(record.pending||0)-1);record.outcomes.push({week:s.week,text});}
+  if(record){const owner=byId(s,record.projectId)||(s.withdrawnProjects||[]).find(p=>p.id===record.projectId);
+   const projectCopy=owner?.accountDecisions?.find(x=>x.id===record.id);
+   for(const entry of new Set([record,projectCopy].filter(Boolean))){entry.pending=Math.max(0,(entry.pending||0)-1);entry.outcomes.push({week:s.week,text});}}
   R.notes.push(text);s.log.unshift('متابعة قرار: '+text);
  }
 }
 
 export function resolveEvent(s,i){const e=s.event,o=eventOptions(e);if(!e||!Number.isInteger(i)||i<0||i>=o.length)return;
+ const holdBefore=byId(s,accountEventPid(e))?.hold;
  const before=s.cash,r0=s.rep,m0=morale(s), seq=s.decisionSeq=(s.decisionSeq||0)+1;
  const d={id:seq,event:e.id,week:s.week,title:e.t,choice:o[i],pending:0,outcomes:[]};
  const msg=contextualCases[e.id]?applyContext(s,e,i,d):EVENTS[e.id]?.apply?.(s,e,i);
  if(!msg&&!EVENTS[e.id]&&!contextualCases[e.id])return 'الحدث ده مش متاح في النسخة الحالية.';
  Object.assign(d,{result:msg||'اتنفّذ القرار.',cash:s.cash-before,rep:s.rep-r0,morale:morale(s)-m0});
+ const p=byId(s,accountEventPid(e));
+ if(p){
+  d.projectId=p.id;
+  if(e.id==='subcon'&&i===2){d.tone='warn';d.better='تفعيل الشرط الجزائي كان هيقلل الوقف من أسبوعين لأسبوع واحد، من غير بدل تسريع.';}
+  if(e.id==='subcon'&&i===1&&p.hold>(holdBefore||0)){d.tone='good';d.better='بدل التسريع كان هيشيل أسبوع الوقف، لكن بسعر '+fmt(e.c)+' ج.م. لو الرصيد يغطي.';}
+  if(e.id==='concrete'&&i===0&&d.cash<0&&Number.isFinite(e.c)){
+   const fee=replacementFee(e.c);d.tone='warn';d.better='لو البديل متاح بنفس الميعاد، تحميل فرق المورد على المورد المتأخر كان هيخلّي عليك رسوم تدبير بس.';d.saving=e.c-fee;
+  }
+  projectDecision(p,d);
+ }
  const log=s.decisionLog=s.decisionLog||[];log.unshift(d);for(let k=log.length-1;k>=80;k--)if(!log[k].pending)log.splice(k,1);
  s.event=null;s.dir.decisions++;s.log.unshift('حدث: '+e.t+' → '+d.result);return d.result;}
 
@@ -793,8 +844,10 @@ export function advance(s){
    if(!best||cb<best.cb)best={c,cb};}
   if(!best)best={c:{n:'لا أحد',l:0,w:0},cb:o.fair*1.32};
   const myScore=b*(1-clamp(s.rep,0,100)/700);const oppScore=best.cb;
-  if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({id:s.nid++,type:o.type,client:o.client,gov:o.gov,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
-   const pr=s.projects[s.projects.length-1];pr.payAmt=paySchedule(s,t,b);moveCash(s,pr.advance,'contract',pr.id);pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});const mob=mobCostFor(s,o.gov,b);if(mob>0){moveCash(s,-(mob),'mobilization',pr.id);R.over+=mob;pr.mobCost=mob;R.notes.push('تجهيز ونقل معدات لموقع '+govOf({gov:o.gov}).name+': '+fmt(mob)+' (مرة واحدة عند الترسية).');}
+  if(myScore<=oppScore&&b>=o.fair*0.7){s.projects.push({accountFrom:s.week,id:s.nid++,type:o.type,client:o.client,gov:o.gov,price:b,stage:0,acc:0,paid:0,advance:b*P.terms.advance,ret:b*P.terms.retention,started:s.week,deadline:o.deadline,snap:[],quality:1,costToDate:0});
+   const pr=s.projects[s.projects.length-1];
+   const gap=Math.max(0,o.fair-b);projectDecision(pr,{week:s.week,title:'تسعير العقد',result:'سعر الترسية '+fmt(b)+' ج.م. مقابل تكلفة تقديرية وقت العطاء '+fmt(o.fair)+' ج.م.',tone:gap>0?'warn':'good',better:gap>0?'العطاء كان أقل من تقدير التكلفة بـ'+fmt(gap)+' ج.م. سعّر على التكلفة وهامش المخاطر، أو سيب العطاء لو العميل مش هيقبل. السعر الأعلى مش مضمون يترسّى.':null});
+   pr.payAmt=paySchedule(s,t,b);moveCash(s,pr.advance,'contract',pr.id);pr.paid+=pr.advance;R.rev+=pr.advance;(pr.pays=pr.pays||[]).push({week:s.week,amt:Math.round(pr.advance),kind:'مقدم'});const mob=mobCostFor(s,o.gov,b);if(mob>0){moveCash(s,-(mob),'mobilization',pr.id);R.over+=mob;pr.mobCost=mob;R.notes.push('تجهيز ونقل معدات لموقع '+govOf({gov:o.gov}).name+': '+fmt(mob)+' (مرة واحدة عند الترسية).');}
   s.log.unshift('كسبت: '+t.name+' لـ '+o.client+' بسعر '+fmt(b));best.c.l++;R.notes.push('كسبت '+t.name+'.');
    R.notes.push('دفعة مقدمة ('+Math.round(P.terms.advance*100)+'%): '+fmt(pr.advance)+'. المحتجز ('+Math.round(P.terms.retention*100)+'%): '+fmt(pr.ret)+' يُفرج بعد الاستلام.');
    R.notes.push('باقي القيمة مستخلصات عند إتمام كل بند في جدول الدفعات، وتُصرف بعد اعتماد الاستشاري بـ'+(P.terms.payLag?P.terms.payLag[0]+'-'+P.terms.payLag[1]:'2-4')+' أسابيع. خطط للكاش في الفترات دي.');
@@ -870,7 +923,7 @@ export function advance(s){
    if(s.cash<0){s.dir.lateBill=(s.dir.lateBill||0)+1;s.rep-=2;s.deferBlock=s.week+8;R.notes.push('⚠️ سداد فاتورة آجلة '+fmt(b.amt)+' دخّلك في السالب — المورد وقف البيع بالأجل 8 أسابيع والسمعة -2.');}
    else R.notes.push('سداد فاتورة مورد آجلة: '+fmt(b.amt)+'.');}}
  // site logistics for out-of-town projects
- {const lg=logisticsWeek(s);if(lg>0){moveCash(s,-(lg),'logistics');R.over=(R.over||0)+lg;R.notes.push('نقل ولوجستيات مواقع خارج الجيزة والقاهرة: '+fmt(lg)+'.');}}
+ {const lg=logisticsWeek(s);if(lg>0){bookLogistics(s);R.over=(R.over||0)+lg;R.notes.push('نقل ولوجستيات مواقع خارج الجيزة والقاهرة: '+fmt(lg)+'.');}}
  const idle=!any&&s.projects.length===0&&!P.walkin;if(idle){s.dir.idle++;s.rep-=0.1;R.notes.push('أسبوع بلا شغل.');}
  // quarterly taxes, insurance and license renewal — charged on what you actually collected
  s.taxAcc=(s.taxAcc||0)+R.rev;
@@ -907,7 +960,8 @@ export function advance(s){
 }
 function withdrawProject(s,R){let p=null;for(const q of s.projects)if(!p||(q.price-q.paid)>(p.price-p.paid))p=q;
  if(!p)return;const t=typeOf(s,p.type);const pen=Math.round((p.price-p.paid)*0.10);
- s.projects=s.projects.filter(q=>q!==p);s.debt.bal+=pen;s.rep=Math.max(0,s.rep-5);s.debtWeeks=0;s.dir.debtWd=(s.dir.debtWd||0)+1;
+ s.projects=s.projects.filter(q=>q!==p);p.withdrawn=s.week;p.pen=(p.pen||0)+pen;
+ (s.withdrawnProjects??=[]).push(p);projectDecision(p,{week:s.week,title:'سحب المشروع',result:'اتطبق شرط جزائي '+fmt(pen)+' ج.م. على المديونية بعد ٣ أسابيع تعثر.',better:'حافظ على احتياطي أجور، وراجع التحصيل وخطة التوريد قبل دخول مرحلة التعثر.',tone:'warn'});s.debt.bal+=pen;s.rep=Math.max(0,s.rep-5);s.debtWeeks=0;s.dir.debtWd=(s.dir.debtWd||0)+1;
  R.notes.push('🔴 سحب شغل: '+p.client+' فسخ عقد '+t.name+' بعد 3 أسابيع تعثر وطبّق شرط جزائي '+fmt(pen)+' (10% من قيمة الشغل الباقي). السمعة -5.');
  s.log.unshift('فسخ عقد '+t.name+' ('+p.client+') وسحب الشغل — شرط جزائي '+fmt(pen)+' على المديونية.');s.pendingNews='سحب شغل '+t.name+' من '+p.client+' هز سمعتك في السوق.';}
 export function payDebt(s){s.debt=s.debt||{bal:0};if(s.debt.bal<=0)return 'مفيش مديونية.';
@@ -1002,6 +1056,7 @@ export function urgentInvoice(s,pid){const p=s.projects.find(x=>x.id===pid);if(!
  const cap=Math.round(fin*0.8-(p.urgentTot||0));const amt=Math.min(Math.round(executedUnclaimed(s,p)*0.6),cap);
  if(amt<1000)return 'مفيش شغل منفذ وغير مستخلص بقيمة كافية لمستخلص عاجل. كمّل بند الأول.';
  p.urgentWeek=s.week;p.urgentTot=(p.urgentTot||0)+amt;p.claimedAmt=(p.claimedAmt||0)+amt;(p.claims=p.claims||[]).push({name:'مستخلص عاجل (60% من المنفذ المعتمد)',amt,due:s.week+1,urgent:true});
+ projectDecision(p,{week:s.week,title:'طلب مستخلص عاجل',result:'اتسجّل مستخلص '+fmt(amt)+' ج.م. متوقع الأسبوع الجاي؛ لسه ماتحصّلش.',tone:'good'});
  s.log.unshift('مستخلص عاجل '+fmt(amt)+' على '+typeOf(s,p.type).name+' (يُصرف الأسبوع الجاي)');return null;}
 export function takeLoan(s){if(s.debt&&s.debt.bal>0)return 'مفيش قرض جديد وعليك مديونية ('+fmt(s.debt.bal)+') — سدّدها الأول.';if(s.loan&&s.loan.bal>0)return 'عندك قرض قائم؛ سدّده الأول.';const amt=Math.round(s.start*0.25/1000)*1000;const fee=Math.round(amt*0.02);
  s.loan={bal:amt,rate:0.006,fee};moveCash(s,amt,'loanPrincipalIn');moveCash(s,-fee,'loanFee');s.log.unshift('قرض قصير الأجل '+fmt(amt)+' (رسوم '+fmt(fee)+'، فائدة 0.6% أسبوعيًا)');return null;}
@@ -1131,6 +1186,7 @@ export function discountClaim(s,pid,ci){const p=[...s.projects,...(s.done||[])].
  const c=(p.claims||[])[ci];if(!c||c.paid)return 'المستخلص مش متاح';
  const fee=Math.round(c.amt*DISC_FEE);c.paid=true;c.paidWeek=s.week;c.discounted=1;p.paid+=c.amt;
  moveCash(s,c.amt-fee,'claimDiscount',p.id);
+ projectDecision(p,{week:s.week,title:'خصم مستخلص',result:'اتقبض بدري برسوم '+fmt(fee)+' ج.م.',better:'لو مفيش فجوة سيولة، التحصيل في ميعاده يوفر رسوم الخصم.',saving:fee,tone:'warn'});
  s.log.unshift('خصم مستخلص: '+c.name+' ('+p.client+') — استلمت '+fmt(c.amt-fee)+' دلوقتي بدل '+fmt(c.amt)+' أسبوع '+c.due+' (تكلفة الخصم '+fmt(fee)+').');return null;}
 export function liquidity(s){const w=wageWeek(s);const runway=w>0?s.cash/w:99;return {runway,rc:receivables(s),low:runway<3};}
 
@@ -1139,7 +1195,7 @@ export function celebrate(s,p,c,R){s.ms=(s.ms||0)+1;const reg=!c.urgent&&c.name!
  (s.cele=s.cele||[]).unshift({week:s.week,name:c.name,amt:c.amt,client:p.client,rep:reg?0.4:0,type:typeOf(s,p.type).name});if(s.cele.length>8)s.cele.pop();if(R)R.cele=(R.cele||0)+1;}
 export const badges=s=>{const n=s.ms||0,d=s.done.length;return [[1,'🥉 أول مستخلص'],[5,'🥈 5 مستخلصات'],[15,'🥇 15 مستخلص'],[30,'🏆 30 مستخلص']].filter(b=>n>=b[0]).map(b=>b[1]).concat([[1,'🏁 أول تسليم'],[5,'🏅 5 تسليمات']].filter(b=>d>=b[0]).map(b=>b[1]));};
 // ---- Phase 2-B: wage attribution helper + accounting analytics (read-only over real state) ----
-function attribWage(s,wg){let tot=0;for(const p of s.projects)tot+=p._eff||0;if(tot<=0)return;for(const p of s.projects)p.wageAcc=(p.wageAcc||0)+wg*(p._eff||0)/tot;}
+function attribWage(s,wg){const ps=[...s.projects,...s.done.filter(p=>p.finished===s.week)];let tot=0;for(const p of ps)tot+=p._eff||0;if(tot<=0)return;for(const p of ps)p.wageAcc=(p.wageAcc||0)+wg*(p._eff||0)/tot;}
 export function receivablesList(s){const list=[];for(const p of [...s.projects,...(s.done||[])])for(const c of (p.claims||[])){if(c.paid)continue;list.push({client:p.client,proj:typeOf(s,p.type).name,name:c.name,amt:Math.round(c.amt),due:c.due,late:c.due<=s.week});}list.sort((a,b)=>a.due-b.due);return {list,total:list.reduce((a,x)=>a+x.amt,0)};}
 export function payables(s){const bills=(s.bills||[]).map(b=>({mat:b.mat,amt:Math.round(b.amt),due:b.due,late:b.due<=s.week}));const billTotal=bills.reduce((a,b)=>a+b.amt,0);const wg=wageWeek(s);const loan=s.loan&&s.loan.bal>0?{bal:Math.round(s.loan.bal),weekly:Math.round(s.loan.bal*s.loan.rate)}:null;const emerg=s.emerg&&s.emerg.bal>0?{bal:Math.round(s.emerg.bal),weekly:Math.round(s.emerg.bal*(s.emerg.rate||EMERG_RATE))}:null;const w2t=(13-s.week%13)%13;const taxEst=Math.max(2000,Math.round((s.taxAcc||0)*0.02));return {bills,billTotal,loan,emerg,wages:Math.round(wg),taxEst,taxDueWeek:s.week+w2t,total:billTotal+(loan?loan.bal:0)+(emerg?emerg.bal:0)+Math.round(wg)};}
 export function finSummary(s){const r=receivablesList(s),p=payables(s);return {cash:Math.round(s.cash),recv:r.total,pay:p.total,net:Math.round(s.cash)+r.total-p.total};}
@@ -1149,6 +1205,24 @@ export function pl(s){const rows=s.history.map(r=>({week:r.week,rev:r.rev||0,wag
  const buckets=(sz,last,pre)=>{const m={};for(const r of rows){const k=Math.ceil(r.week/sz);(m[k]=m[k]||[]).push(r);}return Object.keys(m).map(Number).sort((a,b)=>b-a).slice(0,last).map(k=>Object.assign({label:pre+k},agg(m[k]))).reverse();};
  return {weekly,monthly:buckets(4,3,'\u0634\u0647\u0631 '),quarterly:buckets(13,2,'\u0631\u0628\u0639 ')};}
 export function projectPL(s){const out=[];for(const p of [...s.projects,...(s.done||[]).slice(-5).reverse()]){const t=typeOf(s,p.type);const direct=Math.round((p.matCost||0)+(p.wageAcc||0)+(p.mobCost||0)+(p.pen||0));out.push({id:p.id,name:t.name,client:p.client,active:!p.finished,price:Math.round(p.price),paid:Math.round(p.paid||0),remain:Math.round(p.price-(p.paid||0)),mat:Math.round(p.matCost||0),wage:Math.round(p.wageAcc||0),mob:Math.round(p.mobCost||0),pen:Math.round(p.pen||0),direct,margin:Math.round((p.paid||0)-direct)});}return out;}
+export function accountProjects(s){return [...s.projects,...(s.done||[]).slice().reverse(),...(s.withdrawnProjects||[]).slice().reverse()];}
+export function projectAccount(s,p){
+ const gross=p.paid||0;
+ const discount=(p.claims||[]).reduce((n,c)=>n+(c.paid&&c.discounted?Math.round(c.amt*DISC_FEE):0),0);
+ const claims=p.withdrawn?[]:(p.claims||[]).filter(c=>!c.paid);
+ const outstanding=claims.reduce((n,c)=>n+c.amt,0);
+ // Cumulative legacy cost fields plus new tagged cash costs. Never add shared stock purchases a second time.
+ const costs=[p.matCost||0,p.wageAcc||0,p.mobCost||0,p.pen||0,p.accountExtras||0,discount].map(Math.round);
+ const direct=costs.reduce((n,c)=>n+c,0);
+ const sold=Math.round(gross),price=Math.round(p.price),due=Math.round(outstanding);
+ const decisions=p.accountDecisions||[];
+ return {id:p.id,name:typeOf(s,p.type)?.name||'مشروع',client:p.client,price,paid:sold,netPaid:sold-discount,
+  due,remain:Math.max(0,price-sold-due),costs,direct,gap:sold-direct,
+  margin:p.finished?sold+due-direct:null,status:p.withdrawn?'مسحوب':p.finished?'تم التسليم':'جاري التنفيذ',
+  withdrawn:!!p.withdrawn,trackedFrom:p.accountFrom??null,claims,decisions,
+  payments:[...(p.pays||[]),...(p.claims||[]).filter(c=>c.paid&&c.discounted).map(c=>({week:c.paidWeek,amt:c.amt-Math.round(c.amt*DISC_FEE),kind:c.name+' (بعد الخصم)'}))].sort((a,b)=>b.week-a.week),
+  stages:(p.snap||[]).map(r=>({...r,name:typeOf(s,p.type)?.stages[r.stage]?.[0]})).filter(r=>r.name).reverse()};
+}
 export function forecast(s,n=4){
  const r=receivablesList(s).list,p=payables(s),lg=logisticsWeek(s);const rows=[];
  let cash=s.cash,minCash=s.cash,minWeek=s.week,debt=s.debt?.bal||0,taxAcc=s.taxAcc||0;
@@ -1314,7 +1388,7 @@ export function catchUp(s,now){
   moveCash(s,-(wg),'wages');A.wages+=wg;R.wages=wg;attribWage(s,wg);s.taxAcc=(s.taxAcc||0)+(A.paid-paid0);if(taxDue){moveCash(s,-(taxDue),'tax');A.tax=(A.tax||0)+taxDue;R.over=(R.over||0)+taxDue;s.taxAcc=0;}
   // deferred supplier bills: offline pays only what the cash safely covers; the rest wait for you
   if(s.bills&&s.bills.length){const keep=[];for(const b of s.bills){if(b.due<=s.week){if(s.cash-wg>=b.amt){moveCash(s,-(b.amt),'supplierBill');A.bills=(A.bills||0)+b.amt;R.mats=(R.mats||0)+b.amt;}else keep.push(b);}else keep.push(b);}s.bills=keep;}
-  {const lg=logisticsWeek(s);if(lg>0&&s.cash-wg>=lg){moveCash(s,-(lg),'logistics');A.log=(A.log||0)+lg;R.over=(R.over||0)+lg;}}
+  {const lg=logisticsWeek(s);if(lg>0&&s.cash-wg>=lg){bookLogistics(s);A.log=(A.log||0)+lg;R.over=(R.over||0)+lg;}}
   {if(s.debt.bal>0){const it=Math.round(s.debt.bal*0.01);if(it>0)s.debt.bal+=it;}if(s.cash<0){s.debt.bal+=-s.cash;A.debt=(A.debt||0)+(-s.cash);moveCash(s,-s.cash,'shortfallFinance');}}
   {s.expAcc=s.expAcc||{};s.exp=s.exp||{};const busy2=any||!!P.walkin;
    if(busy2){for(const r of P.needRoles){if(s.staff[r]>0){s.expAcc[r]=(s.expAcc[r]||0)+1;

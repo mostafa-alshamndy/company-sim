@@ -1,4 +1,5 @@
 import * as E from './engine.js';
+import {liveAssistant} from './groq-assistant.js';
 import { SECTORS } from './packs.js';
 import PRICES from './prices.json' with {type:'json'};
 import { createScene } from './scene3d.js';
@@ -10,6 +11,31 @@ import * as IC from './art/art-icons.js';
 import {map_egypt} from './art/art-map.js';
 const $=s=>document.querySelector(s);const fmt=E.fmt;
 const KEY='companySimSave1';let S=null,tab='home',drawer=null,goTop=false,navFocus='',sel=null,scene=null,wiz={sector:'contracting',cap:1,staff:null,name:''},cardConfirm=null,shortConfirm=null,docView=null;
+let assistantTalk=[],accountPid=null,chatRequest=null,chatProposal=null,chatError='';
+const clearAssistant=()=>{chatRequest?.abort();chatRequest=null;chatProposal=null;assistantTalk=[];chatError='';};
+const chatConsent=()=>localStorage.getItem('groqChatConsent')==='1';
+const chatKey=()=>localStorage.getItem('groqChatFreeKey')||'';
+const scrollChat=()=>{const box=$('#assistant-chat');if(box)box.scrollTop=box.scrollHeight;};
+function assistantTool(s,name,args){
+ // No player/company/client names, signatures, save data, or raw logs sent in tools.
+ const planFacts=p=>({id:p.pid,type:p.name,part:p.kind,floor:p.fl==null?null:p.fl+1,ready:!p.reason,reason:p.reason});
+ const noArgs=Object.keys(args).length===0;
+ if(name==='company_status'&&noArgs)return {week:s.week,cash:Math.round(s.cash),weeklyWage:Math.round(E.wageWeek(s)),projects:E.accountProjects(s).slice(0,35).map(p=>({id:p.id,type:E.typeOf(s,p.type)?.name,status:p.withdrawn?'withdrawn':p.finished?'finished':'active'}))};
+ if(name==='project_statement'&&Object.keys(args).length===1&&Number.isSafeInteger(args.id)){
+  const p=E.accountProjects(s).find(p=>p.id===args.id);if(!p)return {error:'not_found'};
+  const {price,paid,netPaid,due,direct,margin,status,trackedFrom}=E.projectAccount(s,p);
+  return {price,paid,netPaid,due,direct,margin,status,incompleteHistoricalCosts:trackedFrom==null};
+ }
+ if(name==='pour_status'&&noArgs)return {plans:E.readyPourPlans(s).slice(0,30).map(planFacts)};
+ if(name==='prepare_pour_approval'&&((args.scope==='all'&&Object.keys(args).length===1)||(args.scope==='project'&&Object.keys(args).length===2&&Number.isSafeInteger(args.id)))){
+  const pid=args.scope==='project'?args.id:null;
+  if(pid!=null&&!s.projects.some(p=>p.id===pid))return {error:'not_found'};
+  const plans=E.readyPourPlans(s,pid),ready=plans.filter(p=>!p.reason);
+  return {plans:plans.slice(0,30).map(planFacts),executed:false,confirmationRequired:ready.length>0,
+   proposal:ready.length?{pid,plans,week:s.week,keys:ready.map(p=>[p.pid,p.key])}:null};
+ }
+ return {error:'invalid_arguments'};
+}
 const emptyWiz=()=>({sector:'contracting',cap:1,staff:null,name:''});
 let compareUpgrade=['hq:house','hq:wh'];
 let emergPreview=false;
@@ -27,7 +53,7 @@ const ARCH='companySimArchive:';
 function archiveList(){const out=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k?.startsWith(ARCH)||!/^companySimArchive:[0-9a-z-]+$/.test(k))continue;const b=bkRestore(k);if(b)out.push({key:k,name:b.name,week:b.week,ts:b.lastSeen||0});}return out.sort((a,b)=>b.ts-a.ts);}
 function keepCompany(){if(!S)return;const raw=localStorage.getItem(KEY)||JSON.stringify(S);if(archiveList().some(x=>localStorage.getItem(x.key)===raw))return;const key=ARCH+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw Error('archive write');}
 function switchCompany(target){try{keepCompany();target.lastSeen=Date.now();const raw=JSON.stringify(target);localStorage.setItem(KEY,raw);}catch(e){toast('مقدرناش نحفظ الشركتين. شركتك الحالية لسه زي ما هي. نزّل نسخة حفظ وحاول تاني.');return false;}
- S=target;sel=null;selEl=null;tab='home';drawer=null;bkOffer=null;try{save();}catch(e){}draw();return true;}
+ S=target;clearAssistant();accountPid=null;sel=null;selEl=null;tab='home';drawer=null;bkOffer=null;try{save();}catch(e){}draw();return true;}
 const rememberName=()=>{const e=$('#cname');if(e)wiz.name=e.value;};
 function bkRestore(k){try{const b=JSON.parse(localStorage.getItem(k));if(!b||typeof b.week!=='number'||typeof b.cash!=='number'||typeof b.name!=='string'||!b.sector||!SECTORS[b.sector])return null;return b;}catch(e){return null;}}
 window.__sim={get S(){return S;},E,go:t=>actions.tab(t),act:a=>actions[a.k](...(a.a||[])),draw,save};
@@ -47,7 +73,40 @@ const actions={
   else if(had){draw();return;}
   draw();},
  upgradePick(slot,key){if(slot===0||slot===1){compareUpgrade[slot]=key;draw();}},
- closeDrawer(){if(!drawer)return;drawer=null;draw();},
+ assistantConnect(){
+  const k=$('#assistant-key')?.value?.trim()||'';
+  if(!$('#assistant-consent')?.checked||!/^gsk_[A-Za-z0-9_-]{10,}$/.test(k)){chatError='حط مفتاح Groq من حساب على الخطة المجانية ووافق على الاتصال.';const e=$('#chat-error');if(e)e.textContent=chatError;return;}
+  localStorage.setItem('groqChatFreeKey',k);localStorage.setItem('groqChatConsent','1');clearAssistant();draw();
+ },
+ assistantDisconnect(){localStorage.removeItem('groqChatFreeKey');localStorage.removeItem('groqChatConsent');clearAssistant();draw();},
+ async assistant(){
+  if(drawer!=='assistant'||!S||chatRequest||!chatConsent()||!chatKey())return;
+  const input=$('#assistant-input')?.value?.trim()||'';if(!input||input.length>750)return;
+  const controller=new AbortController(),company=S;chatRequest=controller;chatProposal=null;chatError='';
+  assistantTalk=[...assistantTalk,{role:'user',text:input}].slice(-20);draw();scrollChat();
+  const timer=setTimeout(()=>controller.abort(),25000);
+  try {
+   const reply=await liveAssistant({key:chatKey(),history:assistantTalk,signal:controller.signal,readTool:(name,args)=>{
+    if(S!==company||controller.signal.aborted||drawer!=='assistant')return {error:'cancelled'};
+    return assistantTool(company,name,args);
+   }});
+   if(chatRequest!==controller||S!==company||controller.signal.aborted)return;
+   assistantTalk=[...assistantTalk,{role:'assistant',text:reply.text}].slice(-20);chatProposal=reply.proposal;
+  }catch(e){if(chatRequest===controller){const code=e?.message;chatError=code==='http429'?'وصلت لحد Groq المجاني. استنى شوية وجرّب تاني.':code==='http401'||code==='http403'?'Groq رفض المفتاح أو الموديل. افصل الاتصال وراجع المفتاح والخطة.':'المساعد مردّش دلوقتي. اللعبة نفسها شغالة، ومفيش قرار اتنفّذ.';}}
+  finally{clearTimeout(timer);if(chatRequest===controller){chatRequest=null;draw();scrollChat();}}
+ },
+ assistantCancelProposal(){chatProposal=null;draw();scrollChat();},
+ assistantApproveProposal(){
+  if(drawer!=='assistant'||!chatProposal||chatRequest)return;
+  const {pid,week,keys}=chatProposal;chatProposal=null;
+  const result=S.week===week?E.approveReadyPours(S,pid,keys):null;
+  const n=result?.filter(p=>!p.reason).length||0;if(n)save();
+  assistantTalk=[...assistantTalk,{role:'assistant',text:n?'اللعبة أكدت اعتماد '+n+' خطة صب. مفيش شراء أو توقيع.':'حالة الصب اتغيّرت من وقت المراجعة. اطلب عرض الخطط تاني.'}].slice(-20);
+  draw();scrollChat();
+ },
+ account(id){accountPid=id??null;actions.tab('accounts');},
+ accountPick(){const raw=$('#account-picker')?.value;if(raw!=null&&raw!==''){accountPid=Number(raw);draw();$('#account-picker')?.focus({preventScroll:true});}},
+ closeDrawer(){if(!drawer)return;if(drawer==='assistant'){chatRequest?.abort();chatRequest=null;chatProposal=null;}drawer=null;draw();},
  chooseel(k){selEl=k;actions.tab('work');},
  res(id){const e=E.buyResearch(S,id);toast(e||'✅ اكتمل البحث: '+E.RES_B[id].name+' مستوى '+E.resLvl(S,id));save();draw();},
  next(){if(S.event)return toast('في حدث محتاج قرارك الأول');if(E.weekMaterialPlan(S).some(x=>x.missing>1e-7)){drawer='materialCheck';draw();return;}actions.advanceConfirmed();},
@@ -154,7 +213,7 @@ const actions={
  poach(ci){toast(E.poach(S,ci)||'تم الاستقطاب');save();draw();},
  equip(id){toast(E.buyEquip(S,id)||'تم الشراء');save();draw();},
  proj(id){sel=id;selEl=null;actions.tab('work');},
- gate(k){const p=S.projects.find(x=>x.id===sel)||S.projects[0];const m=E.openGate(S,p,k);toast(m||'تم اعتماد الصب، الطاقم بدأ');save();draw();},
+ gate(k){const p=S.projects.find(x=>x.id===sel)||S.projects[0];const m=E.manualProjectGate(S,p,k);toast(m||'تم اعتماد الصب، الطاقم بدأ');save();draw();},
  speed(k){const p=S.projects.find(x=>x.id===sel)||S.projects[0];const m=E.speedUp(S,p,k);toast(m||'تم التسريع: الطاقم شغّل ساعات إضافية');save();draw();},
  expedite(ci){const p=S.projects.find(x=>x.id===sel)||S.projects[0];const m=E.expedite(S,p,ci);toast(m||'تم تعجيل المستخلص أسبوع');save();draw();},
  buildTable(){toast(E.buildTable(S)||'بدأ تركيب الطاولة، هتجهز الأسبوع الجاي');save();draw();},
@@ -295,7 +354,7 @@ function controlCard(p){const d=E.projectControl(S,p),pct=v=>Math.round(v*100)+'
 function work(){if(!S.projects.length&&!E.pack(S).walkin)return '<div class=card><p>مفيش مشروع.</p></div>';
  const p=S.projects.find(x=>x.id===sel)||S.projects[0];
  let h=S.projects.length>1?`<div class="row" style="flex-wrap:nowrap;overflow-x:auto">${S.projects.map(q=>`<button class="chip ${p&&q.id===p.id?'on':''}" onclick="A('proj',${q.id})">${E.typeOf(S,q.type).name} · ${Math.round(E.stageProgress(S,q)*100)}%</button>`).join('')}</div>`:'';
- if(p){const t=E.typeOf(S,p.type);const pr=E.stageProgress(S,p);h+=(S.sector==='contracting'?controlCard(p):'')+`<div class=card><h3>تطور المشروع</h3>${elPanel(p)}
+ if(p){const t=E.typeOf(S,p.type);const pr=E.stageProgress(S,p);h+=`<div class=row><button class=chip onclick="A('account',${p.id})">كشف حساب المشروع</button></div>`+(S.sector==='contracting'?controlCard(p):'')+`<div class=card><h3>تطور المشروع</h3>${elPanel(p)}
  <div class=bar><i style="width:${pr*100}%"></i></div><b>${t.name} · ${Math.round(pr*100)}%</b>
  <div class=tl>${t.stages.map((s,i)=>`<div class="st ${i<p.stage?'d':i===p.stage?'c':''}"><b>${s[0]}</b><small>${s[1]} أسبوع</small></div>`).join('')}</div>
  ${p.stage<t.stages.length?`<div class=line><span>المرحلة الحالية</span><b>${t.stages[p.stage][0]}</b></div><div class=line><span>الموقع</span><small>${govChip(p.gov,p.price)}</small></div>`:''}
@@ -580,6 +639,34 @@ function staff(){const P=E.pack(S);const m=E.morale(S);const mCol=m<35?'#e05a5a'
   return `<div class=card><h3>👷 فريق العمل (${S.emps.length})</h3>${rows||'<p class=mut>مفيش موظفين</p>'}<small class=mut>متوسط مهارة الطاقم ×${E.crewSkillMul(S).toFixed(3)} — التدريب بيرفع مهارة الفرد 2% (سقف 120%) كل 4 أسابيع، والنجوم بتوصل بالاستقطاب. مطالبات العلاوة الفردية بتظهر كأحداث.</small></div>`;})();
  const poachCard=`<div class=card><h3>🎯 استقطاب من منافس</h3><p class=mut>تدفع مكافأة توقيع (~8 أسابيع أجر) فتكسب فني خبرة يرفع مستوى طاقمك فورًا. متاح كل ${E.POACH_CD} أسابيع.</p>${S.comp.map((c,ci)=>`<div class=line><span>${esc(c.n)}</span><button onclick="A('poach',${ci})" ${S.week<(S.poachCd||0)?'disabled':''}>استقطاب</button></div>`).join('')}${S.week<(S.poachCd||0)?`<small class=mut>متاح تاني أسبوع ${S.poachCd}.</small>`:''}</div>`;
  return capCard+moraleCard+crewCard+rosterCard+poachCard+`<div class=card><h3>معدات</h3>${P.equipment.map(e=>`<div class=line><span>${e.name} <small>+${e.boost*100}% طاقة، صيانة ${fmt(e.upkeep)}/شهر</small></span>${S.equip.includes(e.id)?'<b>✔</b>':`<button onclick="A('equip','${e.id}')">${fmt(e.cost)}</button>`}</div>`).join('')}</div>`+staffCard();}
+function assistantPanel(){
+ const intro=`<div class=assist-intro><img alt="" src="${char_advisor}"><div><b>مساعد الموقع</b><small>تشات لايف بالعربي · Groq</small></div></div>`;
+ if(!chatConsent()||!chatKey())return `${intro}<p>عشان تتكلم مع المساعد، حط مفتاح من حساب Groq على الخطة المجانية. متفعّلش الدفع. المفتاح بيتحفظ على جهازك، مش في ملف الحفظ.</p><label for=assistant-key>مفتاح Groq المجاني</label><input id=assistant-key type=password autocomplete=off spellcheck=false dir=ltr placeholder="gsk_…"><label class=assist-consent><input id=assistant-consent type=checkbox> أوافق إن رسائلي والأرقام المطلوبة من اللعبة تتبعت لـ Groq. التوقيع وملف الحفظ مش بيتبعتوا.</label><button type=button onclick="A('assistantConnect')">وصّل المساعد</button><p id=chat-error role=alert class=warn>${esc(chatError)}</p>`;
+ const messages=assistantTalk.map(({role,text})=>`<div class="${role==='user'?'assist-user':'assist-reply'}">${esc(text)}</div>`).join('');
+ const review=chatProposal?`<div class=assist-review><b>راجع اعتماد الصب</b><p>هيتعتمد الجاهز بس. مفيش شراء أو توقيع.</p><ul>${chatProposal.plans.map(p=>`<li>${esc(p.name)} · ${esc(p.client||'')} · ${esc(elName(p))}${p.reason?` <small class=warn>${esc(p.reason)}</small>`:''}</li>`).join('')}</ul><div class=row><button type=button onclick="A('assistantApproveProposal')">أكد اعتماد ${chatProposal.keys.length} خطة</button><button type=button onclick="A('assistantCancelProposal')">إلغاء</button></div></div>`:'';
+ return `${intro}<div class=assist-chat id=assistant-chat role=log aria-label="المحادثة">${messages||'<div class=assist-reply>أنا معاك. احكيلي عن المشروع اللي عايز تراجعه، أو اسألني إيه اللي جاهز للصب.</div>'}${review}${chatRequest?'<div class=assist-reply>المساعد بيراجع بيانات اللعبة…</div>':''}</div>
+ <p ${chatError?'':'hidden'} id=chat-error role=alert class=warn>${esc(chatError)}</p>
+ <form class=assist-form onsubmit="event.preventDefault();A('assistant')"><input id=assistant-input aria-label="اكتب طلبك" placeholder="اكتب طلبك…" maxlength=750 autocomplete=off enterkeyhint=send ${chatRequest?'disabled':''}><button type=submit ${chatRequest?'disabled':''}>ابعت</button></form>
+ <details class=assist-settings><summary>الاتصال والخصوصية</summary><small>المساعد مبيشتريش ومبيوقّعش. المحادثة الحالية مش جزء من الحفظ.</small><button class=chip type=button onclick="A('assistantDisconnect')">افصل وامسح المفتاح</button></details>`;
+}
+function accounts(){
+ const ps=E.accountProjects(S),p=ps.find(x=>x.id===accountPid)||ps[0];
+ if(!p)return '<section class=card><h3>كشف المشاريع</h3><p class=mut>لسه مفيش مشاريع في الشركة. أول عقد يترسّى هيظهر هنا.</p></section>';
+ const a=E.projectAccount(S,p),money=v=>fmt(v)+' ج.م.',
+  row=(l,v)=>`<div class=line><span>${l}</span><b>${money(v)}</b></div>`,
+  label=['الخامات المستهلكة (تقييم بسعر السوق)','الأجور المحمّلة','تجهيز الموقع','الغرامات','تكاليف الموقع الأخرى بعد التعويض','رسوم خصم المستخلصات'];
+ const items=a.decisions.map(d=>`<div class=acct-decision><small>الأسبوع ${d.week}${d.tone==='good'?' · <span class=ok>قرار مفيد</span>':d.tone==='warn'?' · <span class=warn>راجع القرار</span>':''}</small><b>${esc(d.title)}${d.element?' · '+esc(elName({kind:d.element,fl:d.floor})):''}</b>${d.choice?`<p>اختيارك: ${esc(d.choice)}</p>`:''}<p>${esc(d.result)}</p>${d.outcomes?.map(x=>`<p>متابعة أسبوع ${x.week}: ${esc(x.text)}</p>`).join('')||''}${d.better?`<p class=acct-tip><b>بديل ممكن</b> ${esc(d.better)}${d.saving?` (وفر محتمل: ${money(d.saving)})`:''}</p>`:''}</div>`).join('');
+ return `<section class=card data-project-account>
+ <label for=account-picker>اختار مشروع</label><select id=account-picker onchange="A('accountPick')">${ps.map(x=>`<option value="${Number(x.id)}" ${x===p?'selected':''}>${esc(E.typeOf(S,x.type)?.name||'مشروع')} · ${esc(x.client||'')} · #${Number(x.id)}</option>`).join('')}</select>
+ <div class=acct-title><h3>${esc(a.name)}</h3><small>${esc(a.client||'')} · ${a.status}</small></div>
+ <div class=acct-grid><div><small>قيمة العقد</small><b>${money(a.price)}</b></div><div><small>التكلفة المسجّلة</small><b>${money(a.direct)}</b></div><div><small>اللي دخل من العقد بعد الخصم</small><b>${money(a.netPaid)}</b></div><div><small>${a.margin!=null?'ربح مباشر بعد التحصيل':a.withdrawn?'النتيجة المسجّلة':'فرق المحصّل والتكلفة (مش الربح النهائي)'}</small><b class="${(a.margin??a.gap)<0?'neg':'ok'}">${money(a.margin??a.gap)}</b></div></div>
+ <small class=mut>${a.margin!=null?'الربح هنا شامل المستخلصات المعلقة لو اتحصّلت بالكامل. ':''}التكلفة من بيانات المشروع المسجّلة، من غير مصاريف الشركة العامة أو التمويل المشترك.</small>
+ ${a.trackedFrom==null?'<p class=warn>حفظ قديم: بعض التكاليف والقرارات السابقة ما كانتش بتتسجل للمشروع، فالكشف مش كامل بأثر رجعي.</p>':''}
+ <details data-fold="acc-cost"><summary>تفصيل التكاليف</summary>${a.costs.map((v,i)=>row(label[i],v)).join('')}</details>
+ <details data-fold="acc-claims"><summary>المستخلصات والتحصيل · معلّق ${money(a.due)}</summary>${row('قيمة الدفعات المحصّلة قبل الخصم',a.paid)}${!a.withdrawn?row('من العقد، لسه ما اتعملش بيه مستخلص',a.remain):''}${a.claims.map(c=>`<div class=line><span>${esc(c.name)} <small>أسبوع ${c.due}</small></span><b>${money(c.amt)}</b></div>`).join('')}</details>
+ <details data-fold="acc-timeline"><summary>سجل الدفعات ومواعيد التنفيذ</summary>${a.payments.map(r=>`<div class=line><span>${esc(r.kind)} <small>أسبوع ${r.week}</small></span><b>${money(r.amt)}</b></div>`).join('')}${a.stages.map(r=>`<div class=line><span>${esc(r.name)}</span><small>خلصت أسبوع ${r.week}</small></div>`).join('')||'<small>مفيش مراحل مكتملة مسجلة.</small>'}</details></section>
+ <section class=card data-project-review><h3>القرارات والبدائل</h3>${items||'<p class=mut>لسه مفيش قرارات مسجّلة للمشروع ده.</p>'}</section>`;
+}
 function fin(){const FS=E.finSummary(S),rk=E.riskLevel(S),ledger=E.ledgerSummary(S,8),FC=E.forecast(S,4),PP=E.projectPL(S),RC=E.receivablesList(S),PB=E.payables(S);
  const rc=rk.level==='danger'?'#e05a5a':rk.level==='warn'?'#e0a75a':'#58c77a';
  const bar=(v,mx,col)=>`<div class=fin-track><i style="width:${Math.min(100,Math.abs(v)/mx*100)}%;background:${col}"></i></div>`;
@@ -680,15 +767,19 @@ const AREAS=[
  ['hq','الشركة والمقر','الشركة','hq',['hq','res']],
  ['work','المشاريع والتشغيل','المشاريع','contract',['work','offers']],
  ['market','الموارد والموظفون','الموارد','people',['market','staff']],
- ['fin','المالية والأعمال','المالية','cash',['fin','rep']]
+ ['fin','المالية والأعمال','المالية','cash',['fin','accounts','rep']]
 ];
 const PANEL_AREA=Object.fromEntries(AREAS.flatMap(x=>x[4].map(k=>[k,x[0]])));
 const ICON={contract:'M6 3h9l4 4v14H6z M9 11h7 M9 15h7',basket:'M3 10h18l-2 10H5z M7 10l3-6 M17 10l-3-6 M9 14v3 M15 14v3',site:'M3 21h18 M5 21V9l7-5 7 5v12 M9 21v-7h6v7',people:'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',cash:'M3 6h18v12H3z M3 10h18 M7 15h4',hq:'M5 21V4h14v17 M2 21h20 M9 8h2 M14 8h1 M9 12h2 M14 12h1 M10 21v-5h4v5',lab:'M9 3h6 M10 3v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3 M8 15h8',log:'M6 4h14v16H6a2 2 0 0 1 0-4h14 M6 4a2 2 0 0 0-2 2v12 M8 8h8 M8 12h8',save:'M4 4h14l2 2v14H4z M8 4v5h8V4 M8 20v-6h8v6'};
 const icon=k=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
-const PANELS={offers,market,work,staff,fin,hq,res,rep,week:weekPanel};
-const DRAWERS={event:eventPanel,save:savePanel,new:()=>wizard(true),materialCheck:materialCheckPanel};
-const PANEL_TITLES={home:'نظرة عامة',week:'ملخص الأسبوع',hq:'المقر والترقيات',res:'الأبحاث',work:'الموقع',offers:'العقود والمنافسون',market:'السوق والتوريد',staff:'الطاقم',fin:'الحسابات',rep:'سجل الأعمال',event:'قرار الأسبوع',materialCheck:'في خامات ناقصة',save:'الحفظ والإعدادات',new:'بدء شركة جديدة'};
+const PANELS={offers,market,work,staff,fin,accounts,hq,res,rep,week:weekPanel};
+const DRAWERS={assistant:assistantPanel,event:eventPanel,save:savePanel,new:()=>wizard(true),materialCheck:materialCheckPanel};
+const PANEL_TITLES={home:'نظرة عامة',week:'ملخص الأسبوع',hq:'المقر والترقيات',res:'الأبحاث',work:'الموقع',offers:'العقود والمنافسون',market:'السوق والتوريد',staff:'الطاقم',fin:'الحسابات',accounts:'كشف المشاريع',assistant:'مساعد الموقع',rep:'سجل الأعمال',event:'قرار الأسبوع',materialCheck:'في خامات ناقصة',save:'الحفظ والإعدادات',new:'بدء شركة جديدة'};
 const WS_STYLE=`<style>
+.assist-entry{margin:0 0 8px}.assist-entry button{width:100%;background:#216052;color:#f3fffa;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px}
+.assist-intro{display:flex;gap:10px;align-items:center;margin:0 0 12px}.assist-intro img{width:46px;height:46px;object-fit:cover;object-position:top;border-radius:12px;background:#27445a}.assist-intro small{display:block}
+.assist-chat{max-height:min(36dvh,285px);overflow:auto;display:grid;gap:7px;padding:4px 0 8px;line-height:1.48;font-size:14px;overflow-wrap:anywhere}.assist-chat ul{padding-inline-start:18px;margin:6px 0 0}.assist-chat li+li{margin-top:5px}.assist-user,.assist-reply{border-radius:10px;padding:8px 10px}.assist-user{justify-self:end;background:#294563}.assist-reply{background:#13372f}.assist-form{display:flex;gap:6px;margin-top:8px}.assist-form input{min-width:0}.assist-form button{background:#247460}.assist-review{border:1px solid #e2b765;border-radius:10px;padding:9px;background:#26353d}.assist-review p{margin:4px 0}.assist-review button:first-child{background:#e2b765;color:#171c24}.assist-consent{display:flex;align-items:start;gap:8px;margin:12px 0}.assist-consent input{width:20px;min-width:20px;flex:0}.assist-settings{padding-top:8px}.assist-settings small{display:block}.assist-settings button{margin-top:5px}
+#account-picker{width:100%;min-height:44px;background:#102238;color:#fff;border:1px solid #486480;padding:6px;border-radius:9px;font:inherit}.acct-title{margin:12px 0}.acct-title h3{margin:0 0 2px}.acct-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.acct-grid div{background:#102238;border-radius:10px;padding:8px;display:flex;flex-direction:column;justify-content:space-between}.acct-grid b{font-size:16px;margin-top:7px}.acct-decision{border-top:1px solid #3e5267;padding:9px 0}.acct-decision>b{display:block}.acct-decision p{margin:3px 0}.acct-tip{background:#13263c;border-radius:7px;padding:6px}.acct-tip b{color:#f5ca79}.acct-decision small{display:block;margin-bottom:4px}[data-project-account] summary{padding:10px 0;cursor:pointer}
 #print-sheet{display:none}
 @media print{body>*{display:none!important}#print-sheet{display:block!important}dialog{display:none!important}}
 #doc-view,#sign-ref{width:min(calc(100% - 24px),430px);margin:auto;padding:14px}
@@ -779,7 +870,7 @@ function playScreen(){const p=S.projects.find(x=>x.id===sel)||S.projects[0], res
  const sub=`<div class=area-heading><h2>${group[1]}</h2>${S.event&&tab!=='home'?`<button class=chip onclick="A('tab','event')">قرار مطلوب</button>`:''}</div><nav class=area-tabs aria-label="أقسام ${group[1]}">${group[4].map(k=>`<button type=button data-view="${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''} onclick="A('tab','${k}')">${areaTitle(k)}</button>`).join('')}</nav>`;
  return WS_STYLE+`<main class=play><header class=play-head><div class=play-brand><b>${esc(S.name)}</b><small>${esc(SECTORS[S.sector].levelNames[E.level(S)])}</small></div><div><button class=new-company aria-haspopup="dialog" onclick="A('restart')">+ بدء شركة جديدة</button><button onclick="A('tab','save')" aria-label="الحفظ والإعدادات" aria-haspopup="dialog">${icon('save')}</button></div></header>
  <section class=play-stats aria-label="حالة الشركة"><div><small>الكاش (ج.م)</small><b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b></div><div><small>مصروف أسبوعي</small><b>${fmt(E.wageWeek(S))}</b></div><div><small>السمعة</small><b>${Math.round(S.rep)}</b></div></section>
- ${sub}${tab==='home'?decisionStrip():''}<section class=play-scene ${['home','work'].includes(tab)?'':'hidden'} aria-label="${esc(sceneTitle)}"><canvas id=cv aria-label="المجسم التفاعلي"></canvas><div class=scene-fallback hidden>المجسم مش متاح على الجهاز ده. باقي التحكم شغال من الأزرار.</div><div class=play-caption><b>${sceneTitle}</b><small>${sceneNote}</small></div><div class=play-hint>المس المجسم للتحكم</div><div class=play-progress><i style="width:${pct}%"></i></div></section>
+ ${sub}${tab==='home'?`<div class=assist-entry><button class=chip aria-haspopup="dialog" onclick="A('tab','assistant')">${icon('log')} مساعد الموقع</button></div>`+decisionStrip():''}<section class=play-scene ${['home','work'].includes(tab)?'':'hidden'} aria-label="${esc(sceneTitle)}"><canvas id=cv aria-label="المجسم التفاعلي"></canvas><div class=scene-fallback hidden>المجسم مش متاح على الجهاز ده. باقي التحكم شغال من الأزرار.</div><div class=play-caption><b>${sceneTitle}</b><small>${sceneNote}</small></div><div class=play-hint>المس المجسم للتحكم</div><div class=play-progress><i style="width:${pct}%"></i></div></section>
  ${tab==='home'?`<section class=weekly aria-label="قرارات الأسبوع"><header><b>الأسبوع ${S.week}</b><small>${S.event?'في قرار لازم تاخده الأول':S.away?'ملخص الغياب متاح':p?'تابع الشغل والكاش':'اختار خطوتك الجاية'}</small></header>${materialOverview(materialPlan)}<div class=weekly-actions><button class=advance onclick="A('next')" ${S.event?'disabled':''}>قدّم أسبوع ←</button><button onclick="${weeklyAction}">${action[1]}</button></div></section>
  ${p&&!rest&&(S.event||ready||p.hold>0||p.stuck&&p.stuck!=='خامات')?`<div class=card role=status data-project-alert><b>${S.event?'قرار مطلوب قبل الأسبوع الجاي':ready?(ready.kind==='handover'?'الاستلام جاهز للاعتماد':'الصب جاهز للاعتماد'):p.hold>0?'توقف مؤقت بسبب حدث في الموقع':p.stuck==='عمالة'?'التنفيذ وقف بسبب العمالة':'المشروع محتاج متابعة'}</b><p class=mut>${S.event?'افتح الحدث وراجع القرار المطلوب.':ready?'افتح الموقع عشان تعتمد المرحلة.':p.hold>0?'الموقع متوقف مؤقتًا.':'افتح المشروع وراجع المخاطر وطاقة الطاقم.'}</p></div>`:''}
  ${S.projects.length>1?`<div class=play-projects>${S.projects.map(q=>`<button onclick="A('proj',${q.id})">${E.typeOf(S,q.type).name} · ${Math.round(E.stageProgress(S,q)*100)}%</button>`).join('')}</div>`:''}
@@ -811,7 +902,7 @@ function draw(){setTimeout(()=>{const c=$('#wizsig');if(c){bindPad('#wizsig');if
   scene.onPick(k=>{
    if(k&&k===selEl&&S.sector==='contracting'){const p=S.projects.find(x=>x.id===sel)||S.projects[0];
     if(p){const e=E.elements(S,p).find(x=>x.key===k);
-     if(e&&e.state==='ready'){const m=E.openGate(S,p,k);toast(m||(e.kind==='handover'?'تم طلب الاستلام الابتدائي':'تم اعتماد الصب، الطاقم بدأ'));save();draw();return;}}}
+     if(e&&e.state==='ready'){const m=E.manualProjectGate(S,p,k);toast(m||(e.kind==='handover'?'تم طلب الاستلام الابتدائي':'تم اعتماد الصب، الطاقم بدأ'));save();draw();return;}}}
    if(k&&(S.sector!=='contracting'||p)){selEl=k;actions.tab('work');}});if(['home','work'].includes(tab))scene.start();else scene.stop();}else if(scene){scene.stop();scene=null;}}
 }
 S=load();if(S&&S.v!==E.VERSION)S=null;
